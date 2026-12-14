@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MARS // Modüler Koloni Simülasyonu</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- TOP HUD: Clean 6-resource bar, Sol Ring & Stage -->
+  <header id="top-hud" class="glass-bar">
+    <div class="hud-group resources-group">
+      <div class="res-pill" data-res="power" title="Enerji (Güneş & Türbin üretir, Enerji Kubbesi depolar)">
+        <span class="res-dot" style="background:#facc15"></span>
+        <span class="res-lbl">Enerji</span>
+        <span class="res-val" id="res-power">0</span>
+        <span class="res-trend" id="trend-power"></span>
+      </div>
+      <div class="res-pill" data-res="water" title="Temiz Su (Su Kubbesi Buz'dan üretir)">
+        <span class="res-dot" style="background:#38bdf8"></span>
+        <span class="res-lbl">Su</span>
+        <span class="res-val" id="res-water">0</span>
+        <span class="res-trend" id="trend-water"></span>
+      </div>
+      <div class="res-pill" data-res="food" title="Gıda (Tarım Kubbesi Su'dan üretir)">
+        <span class="res-dot" style="background:#4ade80"></span>
+        <span class="res-lbl">Gıda</span>
+        <span class="res-val" id="res-food">0</span>
+        <span class="res-trend" id="trend-food"></span>
+      </div>
+      <div class="hud-sep"></div>
+      <div class="res-pill" data-res="ice" title="Buz (Robot toplar → Su Kubbesi işler)">
+        <span class="res-dot" style="background:#bae6fd"></span>
+        <span class="res-lbl">Buz</span>
+        <span class="res-val" id="res-ice">0</span>
+      </div>
+      <div class="res-pill" data-res="rawMetal" title="Ham Metal (Robot toplar → Metal İşleme kubbesi işler)">
+        <span class="res-dot" style="background:#d97706"></span>
+        <span class="res-lbl">Ham</span>
+        <span class="res-val" id="res-rawMetal">0</span>
+      </div>
+      <div class="res-pill" data-res="metal" title="İşlenmiş Metal (Yeni kubbe, tünel ve robot inşaatı)">
+        <span class="res-dot" style="background:#e2e8f0"></span>
+        <span class="res-lbl">Metal</span>
+        <span class="res-val" id="res-metal">0</span>
+        <span class="res-trend" id="trend-metal"></span>
+      </div>
+    </div>
+
+    <!-- Center: Sol Day/Night Ring & Storm Indicator -->
+    <div class="hud-group sol-group">
+      <div class="sol-ring-wrap" title="Mars Günü (Gece/Gündüz Döngüsü)">
+        <svg viewBox="0 0 36 36" class="sol-svg">
+          <circle cx="18" cy="18" r="14" class="sol-bg" />
+          <circle cx="18" cy="18" r="14" class="sol-arc" id="sol-arc" />
+        </svg>
+        <span id="sol-icon" class="sol-icon">☀</span>
+      </div>
+      <div class="sol-meta">
+        <span id="sol-label" class="sol-num">SOL 1</span>
+        <span id="env-temp" class="sol-temp">-58°C</span>
+      </div>
+      <span id="storm-badge" class="storm-badge hidden" title="Toz Fırtınası Aktif">FIRTINA</span>
+    </div>
+
+    <!-- Right: Population, Stage & Controls -->
+    <div class="hud-group right-group">
+      <div class="pop-pill" title="Koloni Nüfusu / Boşta Görevli">
+        <span class="pop-label">Nüfus</span>
+        <strong id="hud-pop">1</strong>
+        <span class="pop-sub" id="hud-idle">(1 boş)</span>
+      </div>
+
+      <div class="stage-pill" id="stage-pill" title="İlerleme Aşaması">
+        <span class="stage-num" id="stage-num">A1</span>
+        <span class="stage-hint" id="stage-hint">Su ve Enerji kur</span>
+      </div>
+
+      <div class="speed-controls">
+        <button id="btn-pause" class="icon-btn-sm" title="Duraklat / Devam (Space)">⏸</button>
+        <button id="btn-speed" class="icon-btn-sm" title="Hız (1x / 2x)">1x</button>
+        <button id="btn-reset" class="icon-btn-sm" title="Yeni Koloni Başlat">↺</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- FLOATING DOME INFO CARD (Right side; expands with full Colony Analytics for Merkez Üs!) -->
+  <aside id="dome-card" class="glass-panel hidden">
+    <div class="panel-header">
+      <div>
+        <div class="panel-title-wrap">
+          <span id="dc-dot" class="res-dot"></span>
+          <h3 id="dc-name">Kubbe</h3>
+        </div>
+        <div id="dc-recipe" class="dc-recipe"></div>
+      </div>
+      <button id="dc-close" class="close-btn" title="Kapat">×</button>
+    </div>
+
+    <div class="dc-status-row">
+      <div class="mini-metric">
+        <span class="mm-label">Basınç</span>
+        <strong id="dc-pressure">100%</strong>
+      </div>
+      <div class="mini-metric">
+        <span class="mm-label">Sıcaklık</span>
+        <strong id="dc-temp">20°C</strong>
+      </div>
+      <div class="mini-metric">
+        <span class="mm-label">Verim</span>
+        <strong id="dc-eff">100%</strong>
+      </div>
+    </div>
+
+    <div id="dc-alerts" class="dc-alerts"></div>
+
+    <!-- Standard Dome Input / Output -->
+    <div id="dc-io-section" class="dc-io-section">
+      <div class="io-col">
+        <span class="io-title">Giriş</span>
+        <div id="dc-in" class="io-list"></div>
+      </div>
+      <div class="io-col">
+        <span class="io-title">Çıkış</span>
+        <div id="dc-out" class="io-list"></div>
+      </div>
+    </div>
+
+    <!-- CENTER BASE ONLY: Full Colony Telemetry & Production Chain -->
+    <div id="dc-hub-overview" class="hub-overview hidden">
+      <div class="hub-sec-title">Koloni Veri Özeti (Üretim / Tüketim)</div>
+      <div id="hub-res-table" class="hub-res-table"></div>
+
+      <div class="hub-sec-title" style="margin-top:10px">Üretim Zinciri</div>
+      <div class="hub-chain">
+        <div class="chain-row"><span>❄️ Buz</span> <span>→</span> <span>💧 Su</span> <span>→</span> <span>🌿 Gıda</span></div>
+        <div class="chain-row"><span>🪨 Ham Metal</span> <span>→</span> <span>🔩 Metal (İnşa)</span></div>
+        <div class="chain-row"><span>💧 Su + 🌿 Gıda</span> <span>→</span> <span>👤 Yeni Görevli</span></div>
+      </div>
+
+      <button id="btn-open-guide" class="action-btn primary" style="width:100%;margin-top:10px">📖 Koloni Kitapçığı</button>
+    </div>
+
+    <!-- Specialist Assignment -->
+    <div class="dc-spec-row">
+      <div>
+        <div class="spec-title" id="dc-spec-role">Görevli</div>
+        <div class="spec-desc" id="dc-spec-desc">Bonus</div>
+      </div>
+      <div class="spec-ctrl">
+        <button id="dc-spec-minus" class="step-btn">−</button>
+        <span id="dc-spec-count">0/2</span>
+        <button id="dc-spec-plus" class="step-btn">+</button>
+      </div>
+    </div>
+
+    <!-- Incubator Progress -->
+    <div id="dc-inc-wrap" class="dc-inc-wrap hidden">
+      <div class="inc-head">
+        <span>Yeni Nesil Yetiştirme</span>
+        <span id="dc-inc-pct">0%</span>
+      </div>
+      <div class="progress-track">
+        <div id="dc-inc-bar" class="progress-fill"></div>
+      </div>
+      <button id="dc-inc-toggle" class="action-btn">Duraklat / Başlat</button>
+    </div>
+
+    <!-- Dome Actions -->
+    <div class="dc-actions">
+      <button id="dc-repair" class="action-btn danger hidden">Onar (3 Metal)</button>
+      <button id="dc-toggle" class="action-btn">Sistemi Kapat</button>
+    </div>
+  </aside>
+
+  <!-- ROBOT MANAGEMENT POPOVER -->
+  <aside id="robot-panel" class="glass-panel drawer-panel hidden">
+    <div class="panel-header">
+      <h3>Robot Yönetimi</h3>
+      <button id="rp-close" class="close-btn">×</button>
+    </div>
+
+    <div class="drawer-section">
+      <div class="section-row">
+        <span class="section-label">Aktif Robotlar (<span id="rp-count">1</span>/6)</span>
+        <button id="rp-build-bot" class="action-btn primary small">+ Robot Üret</button>
+      </div>
+      <div id="rp-list" class="robot-list"></div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="section-label">Yükseltmeler <span id="rp-fab-note" class="muted-note"></span></div>
+      <div id="rp-upgrades" class="upgrade-grid"></div>
+    </div>
+  </aside>
+
+  <!-- CREW / SPECIALIST OVERVIEW POPOVER -->
+  <aside id="crew-panel" class="glass-panel drawer-panel hidden">
+    <div class="panel-header">
+      <h3>Koloni Görevlileri</h3>
+      <button id="cp-close" class="close-btn">×</button>
+    </div>
+    <div class="crew-summary">
+      <span>Toplam: <strong id="cp-total">1</strong></span>
+      <span>Boşta: <strong id="cp-idle">1</strong></span>
+    </div>
+    <div id="cp-list" class="crew-list"></div>
+  </aside>
+
+  <!-- BOTTOM BUILD & MANAGEMENT DOCK -->
+  <nav id="bottom-dock" class="glass-bar">
+    <button class="dock-btn active" data-tool="select" title="Seç ve İncele (Merkez Üsse tıkla: Tüm Veriler)">
+      <span class="dock-ico">◎</span>
+      <span class="dock-lbl">Seç</span>
+    </button>
+    <button class="dock-btn" data-tool="tunnel" title="İki Kubbe Arası Tünel Çek">
+      <span class="dock-ico">═</span>
+      <span class="dock-lbl">Tünel</span>
+    </button>
+
+    <div class="hud-sep"></div>
+
+    <button class="dock-btn" data-tool="build" data-build="power" title="Enerji Kubbesi (Batarya & Dağıtım)">
+      <span class="dock-ico" style="color:#facc15">⚡</span>
+      <span class="dock-lbl">Enerji</span>
+    </button>
+    <button class="dock-btn" data-tool="build" data-build="water" title="Su Kubbesi (Buz → Temiz Su)">
+      <span class="dock-ico" style="color:#38bdf8">💧</span>
+      <span class="dock-lbl">Su</span>
+    </button>
+    <button class="dock-btn" data-tool="build" data-build="farm" title="Tarım Kubbesi (Su → Gıda)">
+      <span class="dock-ico" style="color:#4ade80">❖</span>
+      <span class="dock-lbl">Tarım</span>
+    </button>
+    <button class="dock-btn" data-tool="build" data-build="fab" title="Metal İşleme (Ham Metal → Metal)">
+      <span class="dock-ico" style="color:#fb923c">⬡</span>
+      <span class="dock-lbl">Metal</span>
+    </button>
+    <button class="dock-btn" data-tool="build" data-build="incubator" title="Kuluçka Kubbesi (Su + Gıda → Yeni Birey)">
+      <span class="dock-ico" style="color:#c084fc">◉</span>
+      <span class="dock-lbl">Kuluçka</span>
+    </button>
+
+    <div class="hud-sep"></div>
+
+    <button class="dock-btn" data-tool="build" data-build="solar" title="Güneş Paneli (Gündüz Elektrik)">
+      <span class="dock-ico" style="color:#fde047">▤</span>
+      <span class="dock-lbl">Güneş</span>
+    </button>
+    <button class="dock-btn" data-tool="build" data-build="wind" title="Rüzgar Türbini (Gece/Fırtına Elektrik)">
+      <span class="dock-ico" style="color:#cbd5e1">✳</span>
+      <span class="dock-lbl">Türbin</span>
+    </button>
+
+    <div class="hud-sep"></div>
+
+    <button class="dock-btn" id="btn-robots" title="Robot Yönetimi & Yükseltme">
+      <span class="dock-ico">◈</span>
+      <span class="dock-lbl">Robotlar</span>
+    </button>
+    <button class="dock-btn" id="btn-crew" title="Görevli Atama">
+      <span class="dock-ico">●</span>
+      <span class="dock-lbl">Görevli</span>
+    </button>
+  </nav>
+
+  <!-- COLONY HANDBOOK MODAL (Opened from Merkez Üs) -->
+  <div id="guide-modal" class="end-modal hidden">
+    <div class="glass-panel guide-card">
+      <div class="panel-header">
+        <h3>📖 Mars Koloni Kitapçığı</h3>
+        <button id="guide-close" class="close-btn" title="Kapat">×</button>
+      </div>
+      <div class="guide-body">
+        <section class="guide-sec">
+          <h4>1. Oyun Akışı (4 Aşama)</h4>
+          <p><strong>A1:</strong> Su ve Enerji kubbelerini kurarak gece-gündüz yaşam dengesini sağla.</p>
+          <p><strong>A2:</strong> Tarım ve Metal İşleme kubbeleriyle gıda ve inşaat üretimini başlat.</p>
+          <p><strong>A3:</strong> Kuluçka Kubbesi'ni kurup koloni ağına bağla.</p>
+          <p><strong>A4:</strong> Yeni nesil bireyler yetiştir, kubbelere görevli ata ve koloniyi büyüt.</p>
+        </section>
+
+        <section class="guide-sec">
+          <h4>2. Üretim Zinciri & Kubbeler</h4>
+          <ul>
+            <li><strong>Merkez Üs:</strong> Koloninin kalbidir; tüm kaynak özetini gösterir, robotlar hammaddeleri buraya getirir.</li>
+            <li><strong>Güneş Paneli & Rüzgar Türbini:</strong> Güneş gündüz yüksek güç üretir (fırtınada tozlanır). Türbin gece-gündüz sabit güç verir.</li>
+            <li><strong>Enerji Kubbesi:</strong> Gündüz üretilen elektriği gece için bataryada depolar.</li>
+            <li><strong>Su Kubbesi:</strong> Robotun getirdiği <em>Buz</em>u eritip <em>Temiz Su</em> ve basınç üretir.</li>
+            <li><strong>Tarım Kubbesi:</strong> <em>Su</em> kullanarak koloni için <em>Gıda</em> üretir.</li>
+            <li><strong>Metal İşleme:</strong> Robotun bulduğu <em>Ham Metal</em>i işleyip inşaat <em>Metal</em>i yapar.</li>
+            <li><strong>Kuluçka Kubbesi:</strong> <em>Su + Gıda</em> ile her <strong>4 dakikada</strong> 1 yeni birey yetiştirir.</li>
+          </ul>
+        </section>
+
+        <section class="guide-sec">
+          <h4>3. Çalışanlar & Nüfus Kuralları</h4>
+          <ul>
+            <li>Kubbeler <strong>0 çalışanla</strong> normal (1x) hızda otomatik çalışır.</li>
+            <li>Her atanan çalışan o kubbenin verimini <strong>2 katına</strong> çıkarır (1 çalışan = <strong>2x</strong>, 2 çalışan = <strong>4x</strong>).</li>
+            <li>Her koloni bireyi saniyede <strong>0.22 Su</strong> ve <strong>0.22 Gıda</strong> tüketir. Su veya gıda uzun süre 0'da kalırsa koloni kaybedilir.</li>
+            <li>İstediğin nüfusa ulaşınca Kuluçka Kubbesi'ni duraklatabilirsin.</li>
+          </ul>
+        </section>
+
+        <section class="guide-sec">
+          <h4>4. Robotlar, Çevre & Güvenlik</h4>
+          <ul>
+            <li><strong>Robotlar:</strong> Yüzeyden Buz ve Ham Metal toplar, tozlanan güneş panellerini temizler ve sızıntıları onarır. Metal İşleme kubbesi varken yeni robot üretip yükseltebilirsin.</li>
+            <li><strong>Gece & Donma:</strong> Gece güneş panelleri durur. Batarya biterse ısıtıcılar kapanır ve kubbeler 0°C altında donarak durur.</li>
+            <li><strong>Basınç Sızıntısı & Valfler:</strong> Fırtına veya donma sırasında bir kubbede sızıntı olursa, tünel ortasındaki <strong>valfe tıklayarak</strong> o kubbeyi kapatıp diğer kubbeleri koruyabilirsin.</li>
+          </ul>
+        </section>
+
+        <section class="guide-sec">
+          <h4>5. Kontroller & Kayıt</h4>
+          <p><strong>Sürükle / WASD:</strong> Haritada gez &nbsp;·&nbsp; <strong>Tekerlek:</strong> Yakınlaştır &nbsp;·&nbsp; <strong>Space:</strong> Duraklat &nbsp;·&nbsp; <strong>Sağ Tık / Esc:</strong> Aracı iptal et. İlerlemen otomatik kaydedilir.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- END / STATUS OVERLAY -->
+  <div id="end-modal" class="end-modal hidden">
+    <div class="glass-panel end-card">
+      <h2 id="end-title">Görev Sonlandı</h2>
+      <p id="end-reason"></p>
+      <div class="dc-actions">
+        <button id="end-continue" class="action-btn primary hidden">Devam Et</button>
+        <button id="end-restart" class="action-btn">Yeni Koloni Başlat</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="src/sim/config.js"></script>
+  <script defer src="src/sim/state.js"></script>
+  <script defer src="src/sim/simulation.js"></script>
+  <script defer src="src/render/renderer.js"></script>
+  <script defer src="src/ui/ui.js"></script>
+  <script defer src="src/main.js"></script>
+</body>
+</html>
