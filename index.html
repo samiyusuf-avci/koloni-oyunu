@@ -86,6 +86,12 @@
     </div>
   </header>
 
+  <!-- CRISIS / SURVIVAL WARNING BANNER -->
+  <div id="crisis-banner" class="crisis-banner hidden">
+    <span id="crisis-icon">⚠</span>
+    <span id="crisis-text"></span>
+  </div>
+
   <!-- FLOATING DOME INFO CARD (Right side; expands with full Colony Analytics for Merkez Üs!) -->
   <aside id="dome-card" class="glass-panel hidden">
     <div class="panel-header">
@@ -300,7 +306,7 @@
           <ul>
             <li>Kubbeler <strong>0 çalışanla</strong> normal (1x) hızda otomatik çalışır.</li>
             <li>Her atanan çalışan o kubbenin verimini <strong>2 katına</strong> çıkarır (1 çalışan = <strong>2x</strong>, 2 çalışan = <strong>4x</strong>).</li>
-            <li>Her koloni bireyi saniyede <strong>0.22 Su</strong> ve <strong>0.22 Gıda</strong> tüketir. Su veya gıda uzun süre 0'da kalırsa koloni kaybedilir.</li>
+            <li>Her koloni bireyi saniyede <strong>0.22 Su</strong> ve <strong>0.22 Gıda</strong> tüketir. Su veya gıda biterse önce uyarı verilir ve bireyler sırayla ölmeye başlar; son 1 birey kaldığında son uyarı gelir, o da ölürse koloni kaybedilir.</li>
             <li>İstediğin nüfusa ulaşınca Kuluçka Kubbesi'ni duraklatabilirsin.</li>
           </ul>
         </section>

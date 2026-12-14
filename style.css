@@ -212,6 +212,36 @@ html, body {
   50% { opacity: 0.55; }
 }
 
+/* CRISIS WARNING BANNER */
+.crisis-banner {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: rgba(180, 83, 9, 0.9);
+  border: 1px solid #fbbf24;
+  color: #fef3c7;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+  animation: pulseBadge 1.3s infinite;
+}
+
+.crisis-banner.last-survivor {
+  background: rgba(153, 27, 27, 0.94);
+  border-color: #f87171;
+  color: #fee2e2;
+  animation: pulseBadge 0.85s infinite;
+}
+
 /* POP & STAGE */
 .pop-pill {
   display: flex;

@@ -159,6 +159,11 @@
       gameOver: false,
       gameOverReason: '',
       victory: false,
+      crisis: {
+        active: false,
+        level: 'none', // 'none' | 'dying' | 'last_survivor'
+        message: '',
+      },
 
       resources: {
         power: 75,

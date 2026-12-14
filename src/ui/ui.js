@@ -445,6 +445,18 @@
         this.renderCrewPanel();
       }
 
+      // Crisis / Survival Warning Banner
+      const crisisEl = $('crisis-banner');
+      if (s.crisis && s.crisis.active && !s.gameOver) {
+        crisisEl.classList.remove('hidden');
+        const isLast = s.crisis.level === 'last_survivor';
+        crisisEl.classList.toggle('last-survivor', isLast);
+        $('crisis-icon').textContent = isLast ? '🚨' : '⚠';
+        $('crisis-text').textContent = s.crisis.message;
+      } else {
+        crisisEl.classList.add('hidden');
+      }
+
       // Victory & Game Over Modals
       if (s.gameOver && $('end-modal').classList.contains('hidden')) {
         $('end-title').textContent = 'Koloni Kaybedildi';

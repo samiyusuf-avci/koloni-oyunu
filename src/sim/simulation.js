@@ -6,16 +6,18 @@
   class Simulation {
     constructor(seed) {
       this.state = MC.State.createInitialState(seed);
-      this._waterCriticalTimer = 0;
-      this._foodCriticalTimer = 0;
+      this._shortageTimer = 0;
+      this._crisisAlerted = false;
+      this._lastSurvivorAlerted = false;
       this._recomputeCaps();
       this._updateNetwork();
     }
 
     reset(seed) {
       this.state = MC.State.createInitialState(seed || Math.floor(Math.random() * 99999));
-      this._waterCriticalTimer = 0;
-      this._foodCriticalTimer = 0;
+      this._shortageTimer = 0;
+      this._crisisAlerted = false;
+      this._lastSurvivorAlerted = false;
       this._recomputeCaps();
       this._updateNetwork();
     }
@@ -24,8 +26,7 @@
       return {
         version: 2,
         state: this.state,
-        waterCriticalTimer: this._waterCriticalTimer || 0,
-        foodCriticalTimer: this._foodCriticalTimer || 0,
+        shortageTimer: this._shortageTimer || 0,
       };
     }
 
@@ -45,14 +46,16 @@
         env: { ...base.env, ...(loaded.env || {}) },
         upgrades: { ...base.upgrades, ...(loaded.upgrades || {}) },
         nextId: { ...base.nextId, ...(loaded.nextId || {}) },
+        crisis: { ...base.crisis, ...(loaded.crisis || {}) },
       };
       for (const d of this.state.domes) {
         if (d.missingInput === undefined) d.missingInput = null;
         if (!d.ratesIn) d.ratesIn = {};
         if (!d.ratesOut) d.ratesOut = {};
       }
-      this._waterCriticalTimer = data.waterCriticalTimer || 0;
-      this._foodCriticalTimer = data.foodCriticalTimer || 0;
+      this._shortageTimer = data.shortageTimer || 0;
+      this._crisisAlerted = false;
+      this._lastSurvivorAlerted = false;
       this._recomputeCaps();
       this._updateNetwork();
       return true;
@@ -828,26 +831,100 @@
       }
     }
 
+    _trimSpecialistsToPopulation() {
+      const s = this.state;
+      while (this.getAssignedSpecialists() > s.population) {
+        // Remove specialist from non-hub domes first, then hub
+        let target = null;
+        for (let i = s.domes.length - 1; i >= 0; i--) {
+          if (s.domes[i].specialists > 0) {
+            target = s.domes[i];
+            break;
+          }
+        }
+        if (!target) break;
+        target.specialists -= 1;
+      }
+    }
+
     _checkSurvivalFailure(dt) {
       const s = this.state;
-      if (s.resources.water <= 0.01 && s.netRates.water < -0.02) {
-        this._waterCriticalTimer += dt;
-        if (this._waterCriticalTimer > 14) {
-          s.gameOver = true;
-          s.gameOverReason = 'Kolonide su ve yaşam desteği tükendi.';
-        }
-      } else {
-        this._waterCriticalTimer = 0;
+      const hub = s.domes[0];
+      const waterOut = s.resources.water <= 0.01 && s.netRates.water < -0.02;
+      const foodOut = s.resources.food <= 0.01 && s.netRates.food < -0.02;
+
+      if (!waterOut && !foodOut) {
+        this._shortageTimer = 0;
+        this._crisisAlerted = false;
+        this._lastSurvivorAlerted = false;
+        s.crisis.active = false;
+        s.crisis.level = 'none';
+        s.crisis.message = '';
+        return;
       }
 
-      if (s.resources.food <= 0.01 && s.netRates.food < -0.02) {
-        this._foodCriticalTimer += dt;
-        if (this._foodCriticalTimer > 16) {
+      const cause =
+        waterOut && foodOut ? 'Su ve gıda' : waterOut ? 'Su' : 'Gıda';
+
+      this._shortageTimer += dt;
+
+      if (s.population <= 1) {
+        // Last survivor warning phase (20 seconds grace window)
+        s.crisis.active = true;
+        s.crisis.level = 'last_survivor';
+        const rem = Math.max(0, Math.ceil(20 - this._shortageTimer));
+        s.crisis.message = `SON UYARI: Kolonide son 1 birey kaldı! ${cause} tükendi (${rem}s)`;
+
+        if (!this._lastSurvivorAlerted) {
+          this._lastSurvivorAlerted = true;
+          if (hub) {
+            this._pushAlert('danger', `SON UYARI: Son 1 birey kaldı! (${cause} tükendi)`, hub.x, hub.y - 30);
+          }
+        }
+
+        if (this._shortageTimer >= 20) {
+          s.population = 0;
+          this._trimSpecialistsToPopulation();
           s.gameOver = true;
-          s.gameOverReason = 'Kolonide gıda tükendi.';
+          s.gameOverReason = `${cause} tükendiği için kolonideki son birey de hayatını kaybetti.`;
         }
       } else {
-        this._foodCriticalTimer = 0;
+        // Multiple colonists: warn immediately, lose 1 colonist every 14 seconds
+        s.crisis.active = true;
+        s.crisis.level = 'dying';
+        const rem = Math.max(0, Math.ceil(14 - this._shortageTimer));
+        s.crisis.message = `UYARI: ${cause} tükendi! Bireyler ölmeye başlıyor (${rem}s)`;
+
+        if (!this._crisisAlerted) {
+          this._crisisAlerted = true;
+          if (hub) {
+            this._pushAlert('danger', `UYARI: ${cause} tükendi! Bireyler tehlikede`, hub.x, hub.y - 30);
+          }
+        }
+
+        if (this._shortageTimer >= 14) {
+          this._shortageTimer = 0;
+          s.population = Math.max(1, s.population - 1);
+          this._trimSpecialistsToPopulation();
+
+          if (hub) {
+            this._pushAlert(
+              'danger',
+              `1 birey hayatını kaybetti! (Kalan nüfus: ${s.population})`,
+              hub.x,
+              hub.y - 20
+            );
+          }
+
+          if (s.population === 1) {
+            this._lastSurvivorAlerted = true;
+            s.crisis.level = 'last_survivor';
+            s.crisis.message = `SON UYARI: Kolonide son 1 birey kaldı! ${cause} tükendi (20s)`;
+            if (hub) {
+              this._pushAlert('danger', 'SON UYARI: Kolonide son 1 birey kaldı!', hub.x, hub.y - 50);
+            }
+          }
+        }
       }
     }
 
