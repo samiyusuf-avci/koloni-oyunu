@@ -78,6 +78,7 @@
     return {
       id,
       name: `R-${String(id).padStart(2, '0')}`,
+      level: 1,
       x,
       y,
       angle: 0,
@@ -137,6 +138,7 @@
     spawnRing('rawMetal', 7, 480, 780, 500, 840);
 
     const hub = createDome(1, 'hub', cx, cy);
+    hub.specialists = 1;
     const starterSolar1 = createExternal(1, 'solar', cx - 108, cy - 72);
     const starterSolar2 = createExternal(2, 'solar', cx - 122, cy - 18);
     const robot1 = createRobot(1, cx + 64, cy + 36);
@@ -189,11 +191,16 @@
         powerGen: 0,
         powerUse: 0,
         tunnelLoss: 0,
+        popBirthRate: 0,
+        popDeathRate: 0,
+        activeIncubators: 0,
+        nextBirthSec: null,
       },
 
       population: 1,
       embryos: 6,
       adultsBorn: 0,
+      autoAssignCrew: false,
 
       env: {
         sol: 1,

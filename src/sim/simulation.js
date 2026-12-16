@@ -7,6 +7,7 @@
     constructor(seed) {
       this.state = MC.State.createInitialState(seed);
       this._shortageTimer = 0;
+      this._crisisClearTimer = 0;
       this._crisisAlerted = false;
       this._lastSurvivorAlerted = false;
       this._recomputeCaps();
@@ -16,6 +17,7 @@
     reset(seed) {
       this.state = MC.State.createInitialState(seed || Math.floor(Math.random() * 99999));
       this._shortageTimer = 0;
+      this._crisisClearTimer = 0;
       this._crisisAlerted = false;
       this._lastSurvivorAlerted = false;
       this._recomputeCaps();
@@ -53,7 +55,42 @@
         if (!d.ratesIn) d.ratesIn = {};
         if (!d.ratesOut) d.ratesOut = {};
       }
+      const maxRobotLvl = MC.Config.ROBOT_BASE.maxLevel || 10;
+      const legacyUpg = loaded.upgrades || {};
+      const legacyBonus = Math.round(
+        ((legacyUpg.cargo || 0) + (legacyUpg.speed || 0) + (legacyUpg.drill || 0)) / 3
+      );
+      for (const bot of this.state.robots) {
+        if (typeof bot.level !== 'number' || !Number.isFinite(bot.level) || bot.level < 1) {
+          bot.level = Math.max(1, Math.min(maxRobotLvl, 1 + legacyBonus));
+        } else {
+          bot.level = Math.max(1, Math.min(maxRobotLvl, Math.floor(bot.level)));
+        }
+        if (!Number.isFinite(bot.cargoAmount) || bot.cargoAmount < 0) bot.cargoAmount = 0;
+      }
+      for (const k of Object.keys(this.state.resources)) {
+        if (!Number.isFinite(this.state.resources[k])) {
+          this.state.resources[k] = base.resources[k] || 0;
+        }
+      }
+      for (const k of Object.keys(this.state.netRates)) {
+        if (!Number.isFinite(this.state.netRates[k])) {
+          this.state.netRates[k] = 0;
+        }
+      }
+      const hub = this.state.domes[0];
+      if (hub && hub.type === 'hub' && this.state.population >= 1 && (hub.specialists || 0) < 1) {
+        hub.specialists = 1;
+        this._trimSpecialistsToPopulation();
+      }
+      if (typeof this.state.autoAssignCrew !== 'boolean') {
+        this.state.autoAssignCrew = false;
+      }
+      if (!this.canAutoAssignCrew()) {
+        this.state.autoAssignCrew = false;
+      }
       this._shortageTimer = data.shortageTimer || 0;
+      this._crisisClearTimer = 0;
       this._crisisAlerted = false;
       this._lastSurvivorAlerted = false;
       this._recomputeCaps();
@@ -88,7 +125,7 @@
     getControlBonus() {
       const hub = this.state.domes[0];
       if (!hub || !hub.enabled) return 1;
-      return Math.pow(2, hub.specialists);
+      return Math.max(1, hub.specialists);
     }
 
     getPowerSpecialistBonus() {
@@ -118,13 +155,38 @@
     }
 
     getRobotCost() {
-      return Math.max(6, Math.round(MC.Config.ROBOT_BASE.buildCost * this.getFabDiscount()));
+      const step = MC.Config.ROBOT_BASE.buildCostStep || 20;
+      const count = Math.max(1, this.state.robots.length);
+      const raw = step * count;
+      return Math.max(step, Math.round(raw * this.getFabDiscount()));
     }
 
-    getUpgradeCost(upgradeId) {
-      const upg = MC.Config.ROBOT_UPGRADES[upgradeId];
-      const lvl = this.state.upgrades[upgradeId] || 0;
-      return Math.max(4, Math.round((upg.baseCost + lvl * 8) * this.getFabDiscount()));
+    getRobotUpgradeCost(bot) {
+      const { ROBOT_BASE } = MC.Config;
+      const baseCost = ROBOT_BASE.upgradeBaseCost || 10;
+      const step = ROBOT_BASE.upgradeCostStep || 10;
+      const lvl = Math.max(1, bot && Number.isFinite(bot.level) ? bot.level : 1);
+      const raw = baseCost + (lvl - 1) * step;
+      return Math.max(1, Math.round(raw * this.getFabDiscount()));
+    }
+
+    getRobotStats(bot) {
+      const { ROBOT_BASE } = MC.Config;
+      const maxLvl = ROBOT_BASE.maxLevel || 10;
+      const lvl = Math.max(1, Math.min(maxLvl, bot && Number.isFinite(bot.level) ? bot.level : 1));
+      const extra = lvl - 1;
+      const controlBonus = this.getControlBonus();
+      const speedMult = (1 + extra * (ROBOT_BASE.speedPerLevel || 0.12)) * controlBonus;
+      const stormMult = this.state.env.stormActive ? Math.min(1, 0.6 + extra * 0.1) : 1.0;
+      const workMult = 1 + extra * (ROBOT_BASE.minePerLevel || 0.18);
+      return {
+        level: lvl,
+        moveSpeed: (ROBOT_BASE.speed || 68) * speedMult * stormMult,
+        cargoMax: (ROBOT_BASE.cargoMax || 16) + extra * (ROBOT_BASE.cargoPerLevel || 4),
+        mineRate: (ROBOT_BASE.mineRate || 4.2) * workMult,
+        cleanRate: (ROBOT_BASE.cleanRate || 48) * workMult,
+        repairRate: (ROBOT_BASE.repairRate || 30) * workMult,
+      };
     }
 
     hasFabDome() {
@@ -252,6 +314,9 @@
 
         this._recomputeCaps();
         this._updateNetwork();
+        if (this.state.autoAssignCrew && this.canAutoAssignCrew()) {
+          this.autoAssignIdleSpecialists();
+        }
         this._pushAlert('info', `${bp.name} kuruldu`, x, y);
         return { ok: true, entity: dome };
       } else {
@@ -354,11 +419,109 @@
         d.specialists += 1;
         return true;
       } else if (delta < 0) {
-        if (d.specialists <= 0) return false;
+        const minSpec = bp.minSpecialists || 0;
+        if (d.specialists <= minSpec) return false;
         d.specialists -= 1;
+        if (d.type === 'hub' && !this.canAutoAssignCrew()) {
+          this.state.autoAssignCrew = false;
+        }
         return true;
       }
       return false;
+    }
+
+    canAutoAssignCrew() {
+      const hub = this.state.domes[0];
+      if (!hub || hub.type !== 'hub') return false;
+      const maxSpec = MC.Config.BUILDINGS.hub.maxSpecialists || 5;
+      return hub.specialists >= maxSpec;
+    }
+
+    toggleAutoAssignCrew() {
+      if (!this.canAutoAssignCrew()) {
+        this.state.autoAssignCrew = false;
+        return { ok: false, assigned: 0 };
+      }
+      this.state.autoAssignCrew = !this.state.autoAssignCrew;
+      let assigned = 0;
+      if (this.state.autoAssignCrew) {
+        assigned = this.autoAssignIdleSpecialists();
+      }
+      const hub = this.state.domes[0];
+      if (hub) {
+        const msg = this.state.autoAssignCrew
+          ? assigned > 0
+            ? `Oto Görevlendirme açık (${assigned} görevli atandı)`
+            : 'Oto Görevlendirme açık'
+          : 'Oto Görevlendirme kapatıldı';
+        this._pushAlert('info', msg, hub.x, hub.y);
+      }
+      return { ok: true, enabled: this.state.autoAssignCrew, assigned };
+    }
+
+    autoAssignIdleSpecialists() {
+      if (!this.canAutoAssignCrew()) return 0;
+      const s = this.state;
+      const { BUILDINGS } = MC.Config;
+
+      const powerNet = (s.telemetry.powerGen || 0) - (s.telemetry.powerUse || 0);
+      const waterNet = (s.telemetry.prod.water || 0) - (s.telemetry.cons.water || 0);
+      const foodNet = (s.telemetry.prod.food || 0) - (s.telemetry.cons.food || 0);
+      const powerRatio = s.resources.power / Math.max(1, s.caps.power);
+      const waterRatio = s.resources.water / Math.max(1, s.caps.water);
+      const foodRatio = s.resources.food / Math.max(1, s.caps.food);
+      const metalRatio = s.resources.metal / Math.max(1, s.caps.metal);
+
+      const typeBaseScore = {
+        power:
+          powerNet < -0.1 || powerRatio < 0.25
+            ? 1100 + Math.abs(Math.min(0, powerNet)) * 10 + (1 - powerRatio) * 200
+            : powerRatio >= 0.95 && powerNet > 5
+            ? 120
+            : 350 + (1 - powerRatio) * 120,
+        water:
+          waterNet < -0.05 || waterRatio < 0.25
+            ? 1050 + Math.abs(Math.min(0, waterNet)) * 20 + (1 - waterRatio) * 200
+            : 420 + (1 - waterRatio) * 150,
+        farm:
+          foodNet < -0.05 || foodRatio < 0.25
+            ? 1000 + Math.abs(Math.min(0, foodNet)) * 20 + (1 - foodRatio) * 200
+            : 400 + (1 - foodRatio) * 150,
+        fab:
+          metalRatio < 0.3
+            ? 500 + (1 - metalRatio) * 150
+            : metalRatio >= 0.98
+            ? 100
+            : 300 + (1 - metalRatio) * 100,
+        incubator: waterNet >= 0 && foodNet >= 0 ? 250 : 50,
+      };
+
+      let assigned = 0;
+      while (this.getIdleSpecialists() > 0) {
+        let bestDome = null;
+        let bestScore = -Infinity;
+
+        for (const d of s.domes) {
+          if (d.type === 'hub') continue;
+          if (!d.connected || !d.enabled || d.frozen) continue;
+          const bp = BUILDINGS[d.type];
+          if (!bp || d.specialists >= bp.maxSpecialists) continue;
+          if (d.type === 'incubator' && !d.incubating) continue;
+
+          const base = typeBaseScore[d.type] ?? 100;
+          const score = base - d.specialists * 15 - (d.missingInput ? 80 : 0);
+          if (score > bestScore) {
+            bestScore = score;
+            bestDome = d;
+          }
+        }
+
+        if (!bestDome) break;
+        bestDome.specialists += 1;
+        assigned += 1;
+      }
+
+      return assigned;
     }
 
     setRobotTask(robotId, taskMode) {
@@ -372,28 +535,33 @@
       return true;
     }
 
-    buyRobotUpgrade(upgradeId) {
+    upgradeRobot(robotId) {
       if (!this.hasFabDome()) return { ok: false, reason: 'Aktif Metal İşleme kubbesi gerekli' };
-      const upg = MC.Config.ROBOT_UPGRADES[upgradeId];
-      if (!upg) return { ok: false, reason: 'Geçersiz yükseltme' };
-      const lvl = this.state.upgrades[upgradeId] || 0;
-      if (lvl >= upg.maxLevel) return { ok: false, reason: 'Maksimum seviye' };
-      const cost = this.getUpgradeCost(upgradeId);
-      if (this.state.resources.metal < cost) return { ok: false, reason: 'Yetersiz Metal' };
+      const bot = this.state.robots.find((b) => b.id === robotId);
+      if (!bot) return { ok: false, reason: 'Robot bulunamadı' };
+      const maxLvl = MC.Config.ROBOT_BASE.maxLevel || 10;
+      const curLvl = Number.isFinite(bot.level) ? bot.level : 1;
+      if (curLvl >= maxLvl) return { ok: false, reason: 'Maksimum seviye' };
+      const cost = this.getRobotUpgradeCost(bot);
+      if (!Number.isFinite(cost) || this.state.resources.metal < cost) {
+        return { ok: false, reason: `Yetersiz Metal (${cost} gerekli)` };
+      }
       this.state.resources.metal -= cost;
-      this.state.upgrades[upgradeId] = lvl + 1;
-      const hub = this.state.domes[0];
-      this._pushAlert('good', `${upg.name} Sv.${lvl + 1}`, hub.x, hub.y);
-      return { ok: true };
+      bot.level = curLvl + 1;
+      this._pushAlert('good', `${bot.name} Sv.${bot.level} oldu!`, bot.x, bot.y);
+      return { ok: true, robot: bot };
     }
 
     buildRobot() {
       if (!this.hasFabDome()) return { ok: false, reason: 'Aktif Metal İşleme kubbesi gerekli' };
-      if (this.state.robots.length >= MC.Config.ROBOT_BASE.maxRobots) {
+      const maxBots = MC.Config.ROBOT_BASE.maxRobots || 10;
+      if (this.state.robots.length >= maxBots) {
         return { ok: false, reason: 'Maksimum robot sayısına ulaşıldı' };
       }
       const cost = this.getRobotCost();
-      if (this.state.resources.metal < cost) return { ok: false, reason: 'Yetersiz Metal' };
+      if (!Number.isFinite(cost) || this.state.resources.metal < cost) {
+        return { ok: false, reason: `Yetersiz Metal (${cost} gerekli)` };
+      }
       this.state.resources.metal -= cost;
       const hub = this.state.domes[0];
       const angle = Math.random() * Math.PI * 2;
@@ -705,29 +873,59 @@
 
     _updateDomeProduction(dt, prod, cons) {
       const s = this.state;
-      const { BUILDINGS } = MC.Config;
+      const { BUILDINGS, COLONIST_RATES } = MC.Config;
 
-      // Pass 1: fair resource sharing across all active domes
-      const totalInputDemand = {};
+      // Pass 1: fair resource sharing across active domes (essential domes & colonists have priority over incubators)
+      const coreDemand = {};
+      const incDemand = {};
+      const incRatePerSec = {};
       const canIncubate = s.embryos > 0 || s.population >= 2;
       for (const d of s.domes) {
         d.ratesIn = {};
         d.ratesOut = {};
         d.missingInput = null;
+        d.reserveNeeded = 0;
         if (d.efficiency <= 0) continue;
         if (d.type === 'incubator' && (!d.incubating || !canIncubate)) continue;
         const inputs = BUILDINGS[d.type].io.in || {};
+        const bucket = d.type === 'incubator' ? incDemand : coreDemand;
         for (const [res, rate] of Object.entries(inputs)) {
           if (res === 'power') continue;
-          totalInputDemand[res] = (totalInputDemand[res] || 0) + rate * d.efficiency * dt;
+          bucket[res] = (bucket[res] || 0) + rate * d.efficiency * dt;
+          if (d.type === 'incubator') {
+            incRatePerSec[res] = (incRatePerSec[res] || 0) + rate * d.efficiency;
+          }
         }
       }
 
-      const shareRatio = {};
-      for (const [res, demand] of Object.entries(totalInputDemand)) {
-        if (demand <= 0) shareRatio[res] = 1;
-        else shareRatio[res] = Math.min(1, Math.max(0, s.resources[res] / demand));
+      const coreShareRatio = {};
+      for (const [res, demand] of Object.entries(coreDemand)) {
+        if (demand <= 0) coreShareRatio[res] = 1;
+        else coreShareRatio[res] = Math.min(1, Math.max(0, s.resources[res] / demand));
       }
+
+      // Reserve survival buffer for colonists + core dome demand so incubators never starve colonists.
+      // Smoothly ramp incubator throttle over a buffer band above survivalReserve to prevent on/off oscillation.
+      const survivalReserve = {
+        water: Math.max(1.0, COLONIST_RATES.waterUse * s.population * 1.5),
+        food: Math.max(1.0, COLONIST_RATES.foodUse * s.population * 1.5),
+      };
+      const incShareRatio = {};
+      for (const [res, demand] of Object.entries(incDemand)) {
+        if (demand <= 0) {
+          incShareRatio[res] = 1;
+        } else {
+          const reserved = (survivalReserve[res] || 0) + (coreDemand[res] || 0);
+          const avail = Math.max(0, s.resources[res] - reserved);
+          const rampBand = Math.max(4.0, (incRatePerSec[res] || 0) * 2.0);
+          const bufferRatio = Math.min(1, avail / rampBand);
+          incShareRatio[res] = Math.min(1, avail / demand, bufferRatio);
+        }
+      }
+
+      let popBirthRate = 0;
+      let activeIncubators = 0;
+      let nextBirthSec = null;
 
       // Pass 2: execute dome conversions
       for (const d of s.domes) {
@@ -742,49 +940,62 @@
           continue;
         }
 
+        const ratios = d.type === 'incubator' ? incShareRatio : coreShareRatio;
         let limitRatio = 1.0;
         let limitingRes = null;
         for (const [res, rate] of Object.entries(inputs)) {
           if (res === 'power' || rate <= 0) continue;
-          const r = shareRatio[res] !== undefined ? shareRatio[res] : 1;
+          const r = ratios[res] !== undefined ? ratios[res] : 1;
           if (r < limitRatio) {
             limitRatio = r;
             limitingRes = res;
           }
         }
 
-        if (limitRatio < 0.05) {
+        const minRatio = d.type === 'incubator' ? 0.01 : 0.05;
+        if (limitRatio < minRatio) {
           d.missingInput = limitingRes;
+          if (d.type === 'incubator' && limitingRes && survivalReserve[limitingRes]) {
+            d.reserveNeeded = Math.ceil(survivalReserve[limitingRes]);
+          }
           d.ratesIn.power = (bp.basePowerUse || 0) * 0.25;
           continue;
         }
         if (limitRatio < 0.95) {
           d.missingInput = limitingRes;
+          if (d.type === 'incubator' && limitingRes && survivalReserve[limitingRes]) {
+            d.reserveNeeded = Math.ceil(survivalReserve[limitingRes]);
+          }
         }
 
         const runFactor = d.efficiency * limitRatio;
         if (inputs.power) d.ratesIn.power = inputs.power;
 
         if (d.type === 'incubator') {
-          if (runFactor > 0.25) {
-            for (const [res, rate] of Object.entries(inputs)) {
-              if (res === 'power') continue;
-              const used = rate * runFactor * dt;
-              s.resources[res] -= used;
-              d.ratesIn[res] = rate * runFactor;
-              cons[res] = (cons[res] || 0) + rate * runFactor;
+          for (const [res, rate] of Object.entries(inputs)) {
+            if (res === 'power') continue;
+            const used = rate * runFactor * dt;
+            s.resources[res] -= used;
+            d.ratesIn[res] = rate * runFactor;
+            cons[res] = (cons[res] || 0) + rate * runFactor;
+          }
+          const incSpeed = (runFactor * specMult) / bp.incubationTime;
+          d.ratesOut.pop = incSpeed * 60;
+          popBirthRate += incSpeed;
+          activeIncubators += 1;
+          const eta = (1 - d.incubationProgress) / Math.max(1e-6, incSpeed);
+          if (nextBirthSec === null || eta < nextBirthSec) nextBirthSec = eta;
+
+          d.incubationProgress += incSpeed * dt;
+          if (d.incubationProgress >= 1) {
+            d.incubationProgress = 0;
+            if (s.embryos > 0) s.embryos -= 1;
+            s.population += 1;
+            s.adultsBorn += 1;
+            this._pushAlert('good', 'Yeni koloni bireyi yetişti! (+1 Görevli)', d.x, d.y);
+            if (s.autoAssignCrew && this.canAutoAssignCrew()) {
+              this.autoAssignIdleSpecialists();
             }
-            const incSpeed = (runFactor * specMult) / bp.incubationTime;
-            d.incubationProgress += incSpeed * dt;
-            if (d.incubationProgress >= 1) {
-              d.incubationProgress = 0;
-              if (s.embryos > 0) s.embryos -= 1;
-              s.population += 1;
-              s.adultsBorn += 1;
-              this._pushAlert('good', 'Yeni koloni bireyi yetişti! (+1 Görevli)', d.x, d.y);
-            }
-          } else {
-            d.ratesIn = { power: bp.basePowerUse * 0.25 };
           }
           continue;
         }
@@ -809,6 +1020,10 @@
           prod[res] = (prod[res] || 0) + producedRate;
         }
       }
+
+      s.telemetry.popBirthRate = popBirthRate;
+      s.telemetry.activeIncubators = activeIncubators;
+      s.telemetry.nextBirthSec = nextBirthSec;
     }
 
     _updateColonists(dt, cons) {
@@ -847,21 +1062,50 @@
       }
     }
 
+    _getStarvationWaveDeaths(waterOut, foodOut) {
+      const s = this.state;
+      if (s.population <= 1) return 1;
+      const { COLONIST_RATES } = MC.Config;
+      const waterNeed = Math.max(0.01, COLONIST_RATES.waterUse * s.population);
+      const foodNeed = Math.max(0.01, COLONIST_RATES.foodUse * s.population);
+      const waterDeficitRatio = waterOut
+        ? Math.min(1, Math.max(0.25, (waterNeed - (s.telemetry.prod.water || 0)) / waterNeed))
+        : 0;
+      const foodDeficitRatio = foodOut
+        ? Math.min(1, Math.max(0.25, (foodNeed - (s.telemetry.prod.food || 0)) / foodNeed))
+        : 0;
+      const severity = Math.max(waterDeficitRatio, foodDeficitRatio) + (waterOut && foodOut ? 0.5 : 0);
+      return Math.min(s.population - 1, Math.max(1, Math.ceil(s.population * 0.12 * severity)));
+    }
+
     _checkSurvivalFailure(dt) {
       const s = this.state;
       const hub = s.domes[0];
-      const waterOut = s.resources.water <= 0.01 && s.netRates.water < -0.02;
-      const foodOut = s.resources.food <= 0.01 && s.netRates.food < -0.02;
+      const waterDeficit = s.netRates.water < -0.02 || s.telemetry.cons.water > s.telemetry.prod.water + 0.02;
+      const foodDeficit = s.netRates.food < -0.02 || s.telemetry.cons.food > s.telemetry.prod.food + 0.02;
+      const waterOut = s.resources.water <= 0.05 && waterDeficit;
+      const foodOut = s.resources.food <= 0.05 && foodDeficit;
 
       if (!waterOut && !foodOut) {
+        if (s.crisis.active) {
+          const recoveredBuffer = s.resources.water >= 1.5 && s.resources.food >= 1.5;
+          this._crisisClearTimer += dt;
+          if (!recoveredBuffer && this._crisisClearTimer < 1.5) {
+            return;
+          }
+        }
         this._shortageTimer = 0;
+        this._crisisClearTimer = 0;
         this._crisisAlerted = false;
         this._lastSurvivorAlerted = false;
         s.crisis.active = false;
         s.crisis.level = 'none';
         s.crisis.message = '';
+        s.telemetry.popDeathRate = 0;
         return;
       }
+
+      this._crisisClearTimer = 0;
 
       const cause =
         waterOut && foodOut ? 'Su ve gıda' : waterOut ? 'Su' : 'Gıda';
@@ -872,6 +1116,7 @@
         // Last survivor warning phase (20 seconds grace window)
         s.crisis.active = true;
         s.crisis.level = 'last_survivor';
+        s.telemetry.popDeathRate = 1 / 20;
         const rem = Math.max(0, Math.ceil(20 - this._shortageTimer));
         s.crisis.message = `SON UYARI: Kolonide son 1 birey kaldı! ${cause} tükendi (${rem}s)`;
 
@@ -886,14 +1131,21 @@
           s.population = 0;
           this._trimSpecialistsToPopulation();
           s.gameOver = true;
+          s.telemetry.popDeathRate = 0;
           s.gameOverReason = `${cause} tükendiği için kolonideki son birey de hayatını kaybetti.`;
         }
       } else {
-        // Multiple colonists: warn immediately, lose 1 colonist every 14 seconds
+        // Proportional starvation waves every 10 seconds based on population & shortage severity
+        const waveInterval = 10;
+        const deaths = this._getStarvationWaveDeaths(waterOut, foodOut);
         s.crisis.active = true;
         s.crisis.level = 'dying';
-        const rem = Math.max(0, Math.ceil(14 - this._shortageTimer));
-        s.crisis.message = `UYARI: ${cause} tükendi! Bireyler ölmeye başlıyor (${rem}s)`;
+        s.telemetry.popDeathRate = deaths / waveInterval;
+        const rem = Math.max(0, Math.ceil(waveInterval - this._shortageTimer));
+        s.crisis.message =
+          deaths > 1
+            ? `UYARI: ${cause} tükendi! ${deaths} birey kaybedilecek (${rem}s)`
+            : `UYARI: ${cause} tükendi! Bireyler ölmeye başlıyor (${rem}s)`;
 
         if (!this._crisisAlerted) {
           this._crisisAlerted = true;
@@ -902,15 +1154,15 @@
           }
         }
 
-        if (this._shortageTimer >= 14) {
+        if (this._shortageTimer >= waveInterval) {
           this._shortageTimer = 0;
-          s.population = Math.max(1, s.population - 1);
+          s.population = Math.max(1, s.population - deaths);
           this._trimSpecialistsToPopulation();
 
           if (hub) {
             this._pushAlert(
               'danger',
-              `1 birey hayatını kaybetti! (Kalan nüfus: ${s.population})`,
+              `${deaths} birey hayatını kaybetti! (Kalan nüfus: ${s.population})`,
               hub.x,
               hub.y - 20
             );
@@ -919,6 +1171,7 @@
           if (s.population === 1) {
             this._lastSurvivorAlerted = true;
             s.crisis.level = 'last_survivor';
+            s.telemetry.popDeathRate = 1 / 20;
             s.crisis.message = `SON UYARI: Kolonide son 1 birey kaldı! ${cause} tükendi (20s)`;
             if (hub) {
               this._pushAlert('danger', 'SON UYARI: Kolonide son 1 birey kaldı!', hub.x, hub.y - 50);
@@ -954,18 +1207,12 @@
 
     _updateRobots(dt) {
       const s = this.state;
-      const { ROBOT_BASE } = MC.Config;
       const hub = s.domes[0];
       if (!hub) return;
 
-      const controlBonus = this.getControlBonus();
-      const speedMult = (1 + s.upgrades.speed * 0.25) * controlBonus;
-      const stormMult = s.env.stormActive && s.upgrades.shield === 0 ? 0.6 : 1.0;
-      const moveSpeed = ROBOT_BASE.speed * speedMult * stormMult;
-      const cargoMax = ROBOT_BASE.cargoMax + s.upgrades.cargo * 6;
-      const mineRate = ROBOT_BASE.mineRate * (1 + s.upgrades.drill * 0.35);
-
       for (const bot of s.robots) {
+        const { moveSpeed, cargoMax, mineRate, cleanRate, repairRate } = this.getRobotStats(bot);
+
         if (bot.state === 'idle') {
           this._assignRobotTarget(bot);
         }
@@ -1028,7 +1275,7 @@
             bot.targetId = null;
             continue;
           }
-          ext.dust = Math.max(0, ext.dust - ROBOT_BASE.cleanRate * dt);
+          ext.dust = Math.max(0, ext.dust - cleanRate * dt);
           bot.workProgress = 1 - ext.dust / 100;
           if (ext.dust <= 1) {
             ext.dust = 0;
@@ -1042,7 +1289,7 @@
             bot.targetId = null;
             continue;
           }
-          dome.integrity = Math.min(100, dome.integrity + ROBOT_BASE.repairRate * dt);
+          dome.integrity = Math.min(100, dome.integrity + repairRate * dt);
           bot.workProgress = dome.integrity / 100;
           if (dome.integrity >= 100) {
             dome.leaking = false;

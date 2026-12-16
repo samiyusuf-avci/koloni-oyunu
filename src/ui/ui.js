@@ -12,6 +12,45 @@
     returning: 'Merkeze dönüyor',
   };
 
+  const RESOURCE_ICONS = {
+    power: {
+      color: '#facc15',
+      svg: '<path fill="currentColor" d="M13.2 2L4.5 13.4h6.1L9.6 22l9.9-12.2h-6.3L13.2 2z"/>',
+    },
+    water: {
+      color: '#38bdf8',
+      svg: '<path fill="currentColor" d="M12 2.5C12 2.5 5.5 10 5.5 14.8a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z"/><path fill="rgba(15,23,42,0.35)" d="M9.4 15.2a2.6 2.6 0 0 0 2.1 2.5.6.6 0 0 1-.2 1.2 3.8 3.8 0 0 1-3.1-3.7c0-.7.3-1.5.7-2.2a.6.6 0 0 1 1 .6c-.3.6-.5 1.1-.5 1.6z"/>',
+    },
+    food: {
+      color: '#4ade80',
+      svg: '<path fill="currentColor" d="M19.8 4.2C13.6 4 8.2 6.8 6.1 12.2c-.8 2-.9 4.1-.4 5.9l-1.5 1.5a.9.9 0 0 0 1.3 1.3l1.5-1.5c1.8.5 3.9.4 5.9-.4 5.4-2.1 8.2-7.5 7.9-13.8a1 1 0 0 0-1-1z"/><path fill="none" stroke="rgba(15,23,42,0.55)" stroke-width="1.8" stroke-linecap="round" d="M8.2 15.8c2.2-2.2 5-4.3 8.1-6"/>',
+    },
+    ice: {
+      color: '#bae6fd',
+      svg: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M20.2 7.25l-16.4 9.5"/><path d="M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/><path d="M4.5 10.5L7.8 9.6 7 6.3M19.5 13.5l-3.3.9.8 3.3"/><path d="M17 6.3l-.8 3.3 3.3.9M7 17.7l.8-3.3-3.3-.9"/></g>',
+    },
+    rawMetal: {
+      color: '#f59e0b',
+      svg: '<path fill="currentColor" d="M12 2.5L15.4 7.8 14.2 20.5H9.8L8.6 7.8z"/><path fill="#d97706" d="M5.2 8.2L7.6 19.8H3.6L2.4 13z"/><path fill="#fbbf24" d="M18.8 9.2L21.6 13.4 20.2 19.8H16.2z"/><path fill="#fef3c7" opacity="0.55" d="M12 2.5l1.5 5.3-1.5 10.6-1.5-10.6z"/>',
+    },
+    metal: {
+      color: '#e2e8f0',
+      svg: '<path fill="currentColor" fill-rule="evenodd" d="M12 2.2l8.5 4.9v9.8L12 21.8l-8.5-4.9V7.1L12 2.2zm0 5.6a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4z"/><path fill="#94a3b8" d="M20.5 7.1v9.8L12 21.8v-3l5.9-3.4V8.6z"/><path fill="#ffffff" opacity="0.55" d="M12 2.2L3.5 7.1l2.6 1.5L12 5.2l5.9 3.4 2.6-1.5z"/>',
+    },
+    pop: {
+      color: '#c084fc',
+      svg: '<circle cx="12" cy="7.5" r="4" fill="currentColor"/><path fill="currentColor" d="M4.5 20.5c0-3.9 3.4-6.5 7.5-6.5s7.5 2.6 7.5 6.5a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/>',
+    },
+  };
+
+  function renderResourceIcon(key, fallbackColor = '#cbd5e1') {
+    const icon = RESOURCE_ICONS[key];
+    if (!icon) {
+      return `<span class="res-dot" style="background:${fallbackColor}"></span>`;
+    }
+    return `<svg class="res-ico res-ico-sm" viewBox="0 0 24 24" aria-hidden="true" style="color:${icon.color}">${icon.svg}</svg>`;
+  }
+
   class UIController {
     constructor(sim, renderer, canvas) {
       this.sim = sim;
@@ -59,19 +98,33 @@
         }
       });
 
-      // Bottom Dock Tool Buttons
-      document.querySelectorAll('#bottom-dock .dock-btn[data-tool]').forEach((btn) => {
+      // Bottom Dock & Energy Submenu Tool Buttons
+      document.querySelectorAll('#bottom-dock .dock-btn[data-tool], #energy-submenu .dock-btn[data-tool]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const tool = btn.dataset.tool;
           const buildType = btn.dataset.build || null;
+          this._closeEnergySubmenu();
           this.setTool(tool, buildType);
         });
+      });
+
+      // Energy upward submenu toggle
+      $('btn-energy-menu').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const sub = $('energy-submenu');
+        const willOpen = sub.classList.contains('hidden');
+        if (willOpen) {
+          const btnRect = $('btn-energy-menu').getBoundingClientRect();
+          sub.style.left = `${btnRect.left + btnRect.width / 2}px`;
+          sub.classList.remove('hidden');
+        } else {
+          sub.classList.add('hidden');
+        }
       });
 
       // Robot & Crew Drawers
       $('btn-robots').addEventListener('click', () => {
         $('crew-panel').classList.add('hidden');
-        $('btn-crew').classList.remove('active');
         const open = !$('robot-panel').classList.toggle('hidden');
         $('btn-robots').classList.toggle('active', open);
         if (open) this.renderRobotPanel();
@@ -81,16 +134,14 @@
         $('btn-robots').classList.remove('active');
       });
 
-      $('btn-crew').addEventListener('click', () => {
-        $('robot-panel').classList.add('hidden');
-        $('btn-robots').classList.remove('active');
-        const open = !$('crew-panel').classList.toggle('hidden');
-        $('btn-crew').classList.toggle('active', open);
-        if (open) this.renderCrewPanel();
-      });
       $('cp-close').addEventListener('click', () => {
         $('crew-panel').classList.add('hidden');
-        $('btn-crew').classList.remove('active');
+      });
+
+      $('cp-auto-crew').addEventListener('click', () => {
+        this.sim.toggleAutoAssignCrew();
+        this.renderCrewPanel();
+        this.updateHUD();
       });
 
       $('rp-build-bot').addEventListener('click', () => {
@@ -134,6 +185,12 @@
           this.updateDomeCard();
         }
       });
+      $('dc-open-crew').addEventListener('click', () => {
+        $('robot-panel').classList.add('hidden');
+        $('btn-robots').classList.remove('active');
+        const open = !$('crew-panel').classList.toggle('hidden');
+        if (open) this.renderCrewPanel();
+      });
 
       // Colony Handbook Modal (opened from Merkez Üs)
       $('btn-open-guide').addEventListener('click', () => {
@@ -153,6 +210,27 @@
       $('end-restart').addEventListener('click', () => {
         this._restartGame();
       });
+
+      // Close custom dropdowns & energy submenu when clicking outside
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.custom-select')) {
+          this._closeTaskMenus();
+        }
+        if (!e.target.closest('#energy-submenu') && !e.target.closest('#btn-energy-menu')) {
+          this._closeEnergySubmenu();
+        }
+      });
+    }
+
+    _closeEnergySubmenu() {
+      const sub = document.getElementById('energy-submenu');
+      if (sub) sub.classList.add('hidden');
+    }
+
+    _closeTaskMenus(exceptEl = null) {
+      document.querySelectorAll('.custom-select.open').forEach((el) => {
+        if (el !== exceptEl) el.classList.remove('open', 'open-up');
+      });
     }
 
     _restartGame() {
@@ -169,7 +247,7 @@
       $('robot-panel').classList.add('hidden');
       $('crew-panel').classList.add('hidden');
       $('btn-robots').classList.remove('active');
-      $('btn-crew').classList.remove('active');
+      this._closeEnergySubmenu();
       $('end-modal').classList.add('hidden');
       this.renderer.camera.x = MC.Config.WORLD.WIDTH / 2;
       this.renderer.camera.y = MC.Config.WORLD.HEIGHT / 2;
@@ -183,11 +261,17 @@
       this.uiState.buildType = buildType;
       this.uiState.tunnelFromId = null;
 
-      document.querySelectorAll('#bottom-dock .dock-btn[data-tool]').forEach((b) => {
+      document.querySelectorAll('#bottom-dock .dock-btn[data-tool], #energy-submenu .dock-btn[data-tool]').forEach((b) => {
         const match =
           b.dataset.tool === tool && (b.dataset.build || null) === buildType;
         b.classList.toggle('active', match);
       });
+
+      const energyBtn = document.getElementById('btn-energy-menu');
+      if (energyBtn) {
+        const isEnergyBuild = tool === 'build' && ['power', 'solar', 'wind'].includes(buildType);
+        energyBtn.classList.toggle('active', isEnergyBuild);
+      }
 
       this.canvas.classList.toggle('build-cursor', tool === 'build' || tool === 'tunnel');
     }
@@ -204,6 +288,8 @@
     _bindKeyboard() {
       window.addEventListener('keydown', (e) => {
         if (e.code === 'Escape') {
+          this._closeTaskMenus();
+          this._closeEnergySubmenu();
           this.setTool('select', null);
           this.uiState.selectedDomeId = null;
           document.getElementById('dome-card').classList.add('hidden');
@@ -211,7 +297,6 @@
           document.getElementById('crew-panel').classList.add('hidden');
           document.getElementById('guide-modal').classList.add('hidden');
           document.getElementById('btn-robots').classList.remove('active');
-          document.getElementById('btn-crew').classList.remove('active');
           return;
         }
         if (e.code === 'Space') {
@@ -428,6 +513,20 @@
       // Population & Idle
       $('hud-pop').textContent = s.population;
       $('hud-idle').textContent = `(${this.sim.getIdleSpecialists()} boş)`;
+      const popTrendEl = $('trend-pop');
+      if (popTrendEl) {
+        const popNet = (s.telemetry.popBirthRate || 0) - (s.telemetry.popDeathRate || 0);
+        if (popNet < -0.0001) {
+          popTrendEl.textContent = '▼';
+          popTrendEl.className = 'res-trend down';
+        } else if (popNet > 0.0001) {
+          popTrendEl.textContent = '▲';
+          popTrendEl.className = 'res-trend up';
+        } else {
+          popTrendEl.textContent = '';
+          popTrendEl.className = 'res-trend';
+        }
+      }
 
       // Stage Indicator
       const st = MC.Config.STAGES[Math.min(MC.Config.STAGES.length - 1, s.stage - 1)];
@@ -507,7 +606,15 @@
       }
       if (d.missingInput) {
         const resMeta = RESOURCES[d.missingInput] || { label: d.missingInput };
-        alertsEl.innerHTML += `<div class="dc-alert-chip warn">Hammadde yetersiz: ${resMeta.label}</div>`;
+        if (d.type === 'incubator' && d.reserveNeeded > 0 && (this.sim.state.resources[d.missingInput] || 0) >= 1) {
+          const isRunning = (d.ratesOut.pop || 0) > 0.001;
+          const msg = isRunning
+            ? `Düşük hız — Koloni rezervi korunuyor: ${resMeta.label} (${d.reserveNeeded}+)`
+            : `Koloni rezervi bekleniyor: ${resMeta.label} (${d.reserveNeeded}+ gerekli)`;
+          alertsEl.innerHTML += `<div class="dc-alert-chip warn">${msg}</div>`;
+        } else {
+          alertsEl.innerHTML += `<div class="dc-alert-chip warn">Hammadde yetersiz: ${resMeta.label}</div>`;
+        }
       }
 
       // Hub shows full Colony Analytics; other domes show their focused Input / Output
@@ -519,7 +626,7 @@
         const s = this.sim.state;
         const tableEl = $('hub-res-table');
         const keys = ['power', 'water', 'food', 'ice', 'rawMetal', 'metal'];
-        tableEl.innerHTML = keys
+        const rowsHtml = keys
           .map((k) => {
             const meta = RESOURCES[k];
             const val = Math.floor(s.resources[k]);
@@ -535,31 +642,77 @@
                 ? `−${(s.telemetry.cons[k] || 0).toFixed(1)}/s`
                 : `${sign}${net.toFixed(1)}/s`;
             return `<div class="hub-res-row">
-              <span class="hub-res-name"><span class="res-dot" style="background:${meta.color}"></span>${meta.label}</span>
+              <span class="hub-res-name">${renderResourceIcon(k, meta.color)}${meta.label}</span>
               <span class="hub-res-stock">${val}/${cap}</span>
               <span class="hub-res-net ${cls}">${netTxt}</span>
             </div>`;
           })
           .join('');
+
+        const popNetPerMin =
+          ((s.telemetry.popBirthRate || 0) - (s.telemetry.popDeathRate || 0)) * 60;
+        const popCls = popNetPerMin > 0.005 ? 'pos' : popNetPerMin < -0.005 ? 'neg' : 'flat';
+        const popSign = popNetPerMin > 0.005 ? '+' : '';
+        const popValStr =
+          Math.abs(popNetPerMin) < 1 && Math.abs(popNetPerMin) > 0.005
+            ? popNetPerMin.toFixed(2)
+            : popNetPerMin.toFixed(1);
+        const activeInc = s.telemetry.activeIncubators || 0;
+        const nextSec = s.telemetry.nextBirthSec;
+        let popDetailHtml = '';
+        if (s.crisis && s.crisis.active) {
+          popDetailHtml = `<div class="hub-pop-sub"><span>Kaynak yetersiz</span><span style="color:#f87171">Kayıp riski</span></div>`;
+        } else if (activeInc > 0 && nextSec !== null && isFinite(nextSec)) {
+          const mins = Math.floor(nextSec / 60);
+          const secs = Math.ceil(nextSec % 60);
+          const etaTxt = mins > 0 ? `${mins}dk ${secs}s` : `${secs}s`;
+          popDetailHtml = `<div class="hub-pop-sub"><span>${activeInc} aktif kuluçka</span><span>Sonraki: ~${etaTxt}</span></div>`;
+        }
+        const popRowHtml = `<div class="hub-res-row hub-pop-row">
+          <span class="hub-res-name">${renderResourceIcon('pop', '#c084fc')}Nüfus</span>
+          <span class="hub-res-stock">${s.population} kişi</span>
+          <span class="hub-res-net ${popCls}">${popSign}${popValStr}/dk</span>
+        </div>${popDetailHtml}`;
+
+        tableEl.innerHTML = rowsHtml + popRowHtml;
+
+        const adviceEl = $('hub-advice');
+        if (adviceEl) {
+          const tips = this._computeHubAdvice();
+          adviceEl.innerHTML = tips
+            .map((t) => `<div class="advice-item ${t.level}">${t.text}</div>`)
+            .join('');
+        }
       } else {
-        const renderIO = (obj, sign) => {
-          const entries = Object.entries(obj).filter(([, v]) => v > 0.01);
-          if (entries.length === 0) return '<span style="color:#64748b;font-size:11px">—</span>';
+        const renderIO = (obj, sign, isIncubatorOut = false) => {
+          const entries = Object.entries(obj).filter(([, v]) => v > 0.005);
+          if (entries.length === 0) {
+            if (isIncubatorOut) {
+              return `<div class="io-item" style="opacity:0.65">${renderResourceIcon('pop', '#c084fc')}<span class="io-name">Yeni Birey</span><span class="io-val">+0.0/dk</span></div>`;
+            }
+            return '<span style="color:#64748b;font-size:11px">—</span>';
+          }
           return entries
             .map(([k, v]) => {
+              if (k === 'pop') {
+                return `<div class="io-item">${renderResourceIcon('pop', '#c084fc')}<span class="io-name">Yeni Birey</span><span class="io-val">${sign}${v.toFixed(1)}/dk</span></div>`;
+              }
               const meta = RESOURCES[k] || { label: k, color: '#cbd5e1' };
-              return `<div class="io-item"><span class="res-dot" style="background:${meta.color}"></span><span class="io-name">${meta.label}</span><span class="io-val">${sign}${v.toFixed(1)}/s</span></div>`;
+              return `<div class="io-item">${renderResourceIcon(k, meta.color)}<span class="io-name">${meta.label}</span><span class="io-val">${sign}${v.toFixed(1)}/s</span></div>`;
             })
             .join('');
         };
         $('dc-in').innerHTML = renderIO(d.ratesIn, '−');
-        $('dc-out').innerHTML = renderIO(d.ratesOut, '+');
+        $('dc-out').innerHTML = renderIO(d.ratesOut, '+', d.type === 'incubator');
       }
 
       // Specialist Row
+      const minSpec = bp.minSpecialists || 0;
       $('dc-spec-role').textContent = `${bp.specialistRole} Görevlisi`;
       $('dc-spec-desc').textContent = bp.specialistDesc;
       $('dc-spec-count').textContent = `${d.specialists}/${bp.maxSpecialists}`;
+      $('dc-spec-minus').disabled = d.specialists <= minSpec;
+      $('dc-spec-plus').disabled = d.specialists >= bp.maxSpecialists || this.sim.getIdleSpecialists() <= 0;
 
       // Incubator section
       const incWrap = $('dc-inc-wrap');
@@ -585,20 +738,118 @@
       const toggleBtn = $('dc-toggle');
       toggleBtn.classList.toggle('hidden', d.type === 'hub');
       toggleBtn.textContent = d.enabled ? 'Sistemi Kapat' : 'Sistemi Aç';
+
+      const openCrewBtn = $('dc-open-crew');
+      if (openCrewBtn) {
+        openCrewBtn.classList.toggle('hidden', !isHub);
+      }
+      const openGuideBtn = $('btn-open-guide');
+      if (openGuideBtn) {
+        openGuideBtn.classList.toggle('hidden', !isHub);
+      }
+    }
+
+    _computeHubAdvice() {
+      const s = this.sim.state;
+      const tips = [];
+      const add = (level, text) => {
+        if (tips.length < 2) tips.push({ level, text });
+      };
+
+      const powerNet = (s.telemetry.powerGen || 0) - (s.telemetry.powerUse || 0);
+      const waterNet = (s.telemetry.prod.water || 0) - (s.telemetry.cons.water || 0);
+      const foodNet = (s.telemetry.prod.food || 0) - (s.telemetry.cons.food || 0);
+      const powerRatio = s.resources.power / Math.max(1, s.caps.power);
+      const idle = this.sim.getIdleSpecialists();
+      const hub = s.domes[0];
+
+      if (s.domes.some((d) => d.leaking)) {
+        add('danger', 'Basınç sızıntısı var! Sızıntılı kubbenin tünel valfini kapat veya onar.');
+      }
+      if (s.domes.some((d) => d.connected && d.frozen)) {
+        add('danger', 'Kubbeler donuyor! Enerji Kubbesi (batarya) veya Rüzgar Türbini ekle.');
+      }
+      if (s.resources.water < 10 || waterNet < -0.5) {
+        if (s.resources.ice < 10) {
+          add('danger', 'Su ve Buz kritik! Robotlara "Buz Topla" görevi ver veya yeni robot üret.');
+        } else {
+          add('danger', 'Su açığı var! Yeni Su Kubbesi kur veya Su kubbelerine görevli ata.');
+        }
+      }
+      if (s.resources.food < 10 || foodNet < -0.5) {
+        if ((s.telemetry.activeIncubators || 0) > 0 && s.resources.food < 25) {
+          add('danger', 'Gıda açığı var! Kuluçkaları duraklatıp yeni Tarım Kubbesi ekle.');
+        } else {
+          add('danger', 'Gıda açığı var! Yeni Tarım Kubbesi kur veya Tarım kubbelerine görevli ata.');
+        }
+      }
+
+      if (powerNet < -1 || powerRatio < 0.25) {
+        if (s.env.sunlight < 0.1) {
+          add('warn', 'Gece batarya düşüyor; Enerji Kubbesi veya Rüzgar Türbini ekle.');
+        } else {
+          add('warn', 'Enerji açığı var; Güneş Paneli veya Rüzgar Türbini kur.');
+        }
+      }
+      if (s.resources.ice < 15 && s.domes.some((d) => d.type === 'water' && d.missingInput === 'ice')) {
+        add('warn', 'Su kubbeleri Buz bekliyor; robotları "Buz Topla" moduna al.');
+      }
+      if (s.resources.rawMetal < 15 && s.domes.some((d) => d.type === 'fab' && d.missingInput === 'rawMetal')) {
+        add('warn', 'Metal İşleme hammadde bekliyor; robotlara "Ham Metal Topla" görevi ver.');
+      }
+      if (s.externals.some((e) => e.type === 'solar' && e.dust > 45)) {
+        add('warn', 'Güneş panelleri tozlandı; bir robota "Temizlik / Onarım" görevi verebilirsin.');
+      }
+      if (s.domes.some((d) => d.type !== 'hub' && !d.connected && !d.leaking)) {
+        add('warn', 'Ağdan kopuk kubbe var; tünel valfini açarak bağlantıyı sağla.');
+      }
+
+      if (this.sim.canAutoAssignCrew() && !s.autoAssignCrew && idle >= 3) {
+        add('info', 'Merkez Üs 5/5! Görevliler panelinden Oto Görevlendirme\'yi açabilirsin.');
+      } else if (hub && hub.specialists < (MC.Config.BUILDINGS.hub.maxSpecialists || 5) && idle > 0) {
+        add('info', 'Merkez Üs\'e görevli atayarak robot hızını artır (5/5\'te Oto Görevlendirme açılır).');
+      } else if (idle > 0 && s.domes.some((d) => d.type !== 'hub' && d.connected && d.specialists < MC.Config.BUILDINGS[d.type].maxSpecialists)) {
+        add('info', `${idle} boşta görevli var; Görevliler panelinden üretim kubbelerine ata.`);
+      }
+
+      if (tips.length === 0) {
+        if (s.stage === 1) {
+          add('info', 'Su ve Enerji kubbelerini kurarak gece-gündüz yaşam dengesini sağla.');
+        } else if (s.stage === 2) {
+          add('info', 'Tarım ve Metal İşleme kubbeleriyle üretim zincirini tamamla.');
+        } else if (s.stage === 3) {
+          add('info', 'Kuluçka Kubbesi kurup yeni koloni bireyleri yetiştirmeye başla.');
+        } else {
+          add('good', 'Koloni dengede! Yeni kubbeler kurabilir veya robotlarını Sv.10\'a yükseltebilirsin.');
+        }
+      }
+
+      return tips;
     }
 
     renderRobotPanel() {
       const s = this.sim.state;
       const $ = (id) => document.getElementById(id);
       const hasFab = this.sim.hasFabDome();
+      const { ROBOT_BASE } = MC.Config;
+      const maxBots = ROBOT_BASE.maxRobots || 10;
+      const maxLvl = ROBOT_BASE.maxLevel || 10;
+      const atMaxBots = s.robots.length >= maxBots;
 
       $('rp-count').textContent = s.robots.length;
+      const maxEl = $('rp-max');
+      if (maxEl) maxEl.textContent = maxBots;
+
       const buildBtn = $('rp-build-bot');
       const botCost = this.sim.getRobotCost();
-      buildBtn.textContent = `+ Robot (${botCost} Metal)`;
-      buildBtn.disabled = !hasFab || s.robots.length >= MC.Config.ROBOT_BASE.maxRobots || s.resources.metal < botCost;
+      buildBtn.textContent = atMaxBots ? 'Sınır Dolu (10/10)' : `+ Yeni Robot (${botCost} Metal)`;
+      buildBtn.disabled = !hasFab || atMaxBots || s.resources.metal < botCost;
 
-      $('rp-fab-note').textContent = hasFab ? '' : '(Aktif Metal İşleme kubbesi gerekli)';
+      const fabNote = $('rp-fab-note');
+      if (fabNote) {
+        fabNote.textContent = hasFab ? '' : 'Robot üretimi ve yükseltme için aktif Metal İşleme kubbesi gerekli.';
+        fabNote.style.display = hasFab ? 'none' : 'block';
+      }
 
       // Rebuild robot list DOM ONLY when robot IDs change (prevents closing <select> dropdown!)
       const listEl = $('rp-list');
@@ -610,74 +861,131 @@
           const row = document.createElement('div');
           row.className = 'robot-row';
           row.dataset.botId = String(bot.id);
-          row.innerHTML = `
-            <div>
-              <div class="robot-name">${bot.name}</div>
-              <div class="robot-state" data-role="state"></div>
+
+          const top = document.createElement('div');
+          top.className = 'robot-row-top';
+          top.innerHTML = `
+            <div class="robot-title-wrap">
+              <span class="robot-name">${bot.name}</span>
+              <span class="robot-lvl-badge" data-role="level"></span>
             </div>
+            <span class="robot-status-pill" data-role="state"></span>
           `;
-          const sel = document.createElement('select');
-          sel.className = 'task-select';
+
+          const statsLine = document.createElement('div');
+          statsLine.className = 'robot-stats-line';
+          statsLine.dataset.role = 'stats';
+
+          const actions = document.createElement('div');
+          actions.className = 'robot-row-actions';
+
+          const dropdown = document.createElement('div');
+          dropdown.className = 'custom-select';
+          dropdown.dataset.role = 'task-dropdown';
+
+          const curTask = MC.Config.ROBOT_TASKS[bot.taskMode] || MC.Config.ROBOT_TASKS.auto;
+          const ddBtn = document.createElement('button');
+          ddBtn.type = 'button';
+          ddBtn.className = 'custom-select-btn';
+          ddBtn.innerHTML = `<span data-role="dd-label">${curTask.label}</span><span class="custom-select-chevron">▾</span>`;
+
+          const ddMenu = document.createElement('div');
+          ddMenu.className = 'custom-select-menu';
+
           for (const t of Object.values(MC.Config.ROBOT_TASKS)) {
-            const opt = document.createElement('option');
-            opt.value = t.id;
-            opt.textContent = t.label;
-            if (bot.taskMode === t.id) opt.selected = true;
-            sel.appendChild(opt);
+            const optBtn = document.createElement('button');
+            optBtn.type = 'button';
+            optBtn.className = 'custom-select-opt';
+            optBtn.dataset.taskId = t.id;
+            if (bot.taskMode === t.id) optBtn.classList.add('selected');
+            optBtn.innerHTML = `<span>${t.label}</span><span class="opt-check">✓</span>`;
+            optBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              this.sim.setRobotTask(bot.id, t.id);
+              ddBtn.querySelector('[data-role="dd-label"]').textContent = t.label;
+              ddMenu.querySelectorAll('.custom-select-opt').forEach((o) => {
+                o.classList.toggle('selected', o.dataset.taskId === t.id);
+              });
+              dropdown.classList.remove('open', 'open-up');
+            });
+            ddMenu.appendChild(optBtn);
           }
-          sel.addEventListener('change', () => this.sim.setRobotTask(bot.id, sel.value));
-          row.appendChild(sel);
+
+          ddBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const willOpen = !dropdown.classList.contains('open');
+            this._closeTaskMenus(dropdown);
+            if (willOpen) {
+              const panelRect = $('robot-panel').getBoundingClientRect();
+              const btnRect = ddBtn.getBoundingClientRect();
+              const spaceBelow = panelRect.bottom - btnRect.bottom;
+              dropdown.classList.toggle('open-up', spaceBelow < 140);
+              dropdown.classList.add('open');
+            } else {
+              dropdown.classList.remove('open', 'open-up');
+            }
+          });
+
+          dropdown.appendChild(ddBtn);
+          dropdown.appendChild(ddMenu);
+
+          const upgBtn = document.createElement('button');
+          upgBtn.className = 'action-btn small robot-upg-btn';
+          upgBtn.dataset.role = 'upg-btn';
+          upgBtn.addEventListener('click', () => {
+            const res = this.sim.upgradeRobot(bot.id);
+            if (!res.ok) this._toast(res.reason);
+            this.renderRobotPanel();
+          });
+
+          actions.appendChild(dropdown);
+          actions.appendChild(upgBtn);
+
+          row.appendChild(top);
+          row.appendChild(statsLine);
+          row.appendChild(actions);
           listEl.appendChild(row);
         }
       }
 
-      // In-place text updates for robot status (never touches focused <select>)
+      // In-place updates for robot status, stats, level & upgrade button (never touches focused <select>)
       for (const bot of s.robots) {
         const row = listEl.querySelector(`.robot-row[data-bot-id="${bot.id}"]`);
         if (!row) continue;
-        const cargoTxt = bot.cargoAmount > 0.5
-          ? ` · ${Math.round(bot.cargoAmount)} ${bot.cargoType === 'ice' ? 'Buz' : 'Ham Metal'}`
+        const lvl = Number.isFinite(bot.level) ? bot.level : 1;
+        const maxed = lvl >= maxLvl;
+        const upgCost = this.sim.getRobotUpgradeCost(bot);
+        const stats = this.sim.getRobotStats(bot);
+        const speedMult = (1 + (lvl - 1) * (ROBOT_BASE.speedPerLevel || 0.12)).toFixed(1);
+        const mineMult = (1 + (lvl - 1) * (ROBOT_BASE.minePerLevel || 0.18)).toFixed(1);
+
+        const lvlEl = row.querySelector('[data-role="level"]');
+        if (lvlEl) {
+          lvlEl.textContent = maxed ? `MAX · Sv.${lvl}` : `Seviye ${lvl}/${maxLvl}`;
+          lvlEl.classList.toggle('maxed', maxed);
+        }
+
+        const stLabel = ROBOT_STATE_LABELS[bot.state] || bot.state;
+        const cargoNow = bot.cargoAmount > 0.5
+          ? ` (${Math.round(bot.cargoAmount)} ${bot.cargoType === 'ice' ? 'Buz' : 'Ham'})`
           : '';
         const stEl = row.querySelector('[data-role="state"]');
-        if (stEl) stEl.textContent = `${ROBOT_STATE_LABELS[bot.state] || bot.state}${cargoTxt}`;
-      }
+        if (stEl) stEl.textContent = `${stLabel}${cargoNow}`;
 
-      // Build upgrades grid once, then update in-place
-      const upgEl = $('rp-upgrades');
-      if (!this._upgradesBuilt) {
-        this._upgradesBuilt = true;
-        upgEl.innerHTML = '';
-        for (const upg of Object.values(MC.Config.ROBOT_UPGRADES)) {
-          const card = document.createElement('div');
-          card.className = 'upg-card';
-          card.dataset.upgId = upg.id;
-          card.innerHTML = `
-            <div class="upg-title" data-role="title"></div>
-            <div class="upg-desc">${upg.desc}</div>
-          `;
-          const btn = document.createElement('button');
-          btn.className = 'action-btn small';
-          btn.dataset.role = 'btn';
-          btn.addEventListener('click', () => {
-            const res = this.sim.buyRobotUpgrade(upg.id);
-            if (!res.ok) this._toast(res.reason);
-            this.renderRobotPanel();
-          });
-          card.appendChild(btn);
-          upgEl.appendChild(card);
+        const statsEl = row.querySelector('[data-role="stats"]');
+        if (statsEl) {
+          statsEl.innerHTML =
+            `<span>Kargo <strong>${stats.cargoMax}</strong></span>` +
+            `<span>Hız <strong>${speedMult}x</strong></span>` +
+            `<span>Kazı <strong>${mineMult}x</strong></span>`;
         }
-      }
 
-      for (const upg of Object.values(MC.Config.ROBOT_UPGRADES)) {
-        const card = upgEl.querySelector(`.upg-card[data-upg-id="${upg.id}"]`);
-        if (!card) continue;
-        const lvl = s.upgrades[upg.id] || 0;
-        const maxed = lvl >= upg.maxLevel;
-        const cost = this.sim.getUpgradeCost(upg.id);
-        card.querySelector('[data-role="title"]').textContent = `${upg.name} (${lvl}/${upg.maxLevel})`;
-        const btn = card.querySelector('[data-role="btn"]');
-        btn.textContent = maxed ? 'Maksimum' : `${cost} Metal`;
-        btn.disabled = maxed || !hasFab || s.resources.metal < cost;
+        const upgBtn = row.querySelector('[data-role="upg-btn"]');
+        if (upgBtn) {
+          upgBtn.textContent = maxed ? 'Maksimum Seviye' : `Yükselt · ${upgCost} Metal`;
+          upgBtn.classList.toggle('maxed', maxed);
+          upgBtn.disabled = maxed || !hasFab || s.resources.metal < upgCost;
+        }
       }
     }
 
@@ -687,6 +995,17 @@
 
       $('cp-total').textContent = s.population;
       $('cp-idle').textContent = this.sim.getIdleSpecialists();
+
+      const autoCrewBtn = $('cp-auto-crew');
+      if (autoCrewBtn) {
+        const showAuto = this.sim.canAutoAssignCrew();
+        autoCrewBtn.classList.toggle('hidden', !showAuto);
+        if (showAuto) {
+          const on = Boolean(s.autoAssignCrew);
+          autoCrewBtn.classList.toggle('primary', on);
+          autoCrewBtn.textContent = on ? '⚡ Oto Görevlendirme: Açık' : '⚡ Oto Görevlendirme: Kapalı';
+        }
+      }
 
       const listEl = $('cp-list');
       const sig = s.domes.map((d) => d.id).join(',');
@@ -725,10 +1044,15 @@
 
       for (const d of s.domes) {
         const bp = MC.Config.BUILDINGS[d.type];
+        const minSpec = bp.minSpecialists || 0;
         const row = listEl.querySelector(`.crew-row[data-dome-id="${d.id}"]`);
         if (!row) continue;
         const cntEl = row.querySelector('[data-role="count"]');
         if (cntEl) cntEl.textContent = `${d.specialists}/${bp.maxSpecialists}`;
+        const minusBtn = row.querySelector('.step-btn[data-act="-1"]');
+        const plusBtn = row.querySelector('.step-btn[data-act="1"]');
+        if (minusBtn) minusBtn.disabled = d.specialists <= minSpec;
+        if (plusBtn) plusBtn.disabled = d.specialists >= bp.maxSpecialists || this.sim.getIdleSpecialists() <= 0;
       }
     }
   }

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MARS // Modüler Koloni Simülasyonu</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -13,36 +13,60 @@
   <header id="top-hud" class="glass-bar">
     <div class="hud-group resources-group">
       <div class="res-pill" data-res="power" title="Enerji (Güneş & Türbin üretir, Enerji Kubbesi depolar)">
-        <span class="res-dot" style="background:#facc15"></span>
+        <svg class="res-ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#facc15">
+          <path fill="currentColor" d="M13.2 2L4.5 13.4h6.1L9.6 22l9.9-12.2h-6.3L13.2 2z"/>
+        </svg>
         <span class="res-lbl">Enerji</span>
         <span class="res-val" id="res-power">0</span>
         <span class="res-trend" id="trend-power"></span>
       </div>
       <div class="res-pill" data-res="water" title="Temiz Su (Su Kubbesi Buz'dan üretir)">
-        <span class="res-dot" style="background:#38bdf8"></span>
+        <svg class="res-ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#38bdf8">
+          <path fill="currentColor" d="M12 2.5C12 2.5 5.5 10 5.5 14.8a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z"/>
+          <path fill="rgba(15,23,42,0.35)" d="M9.4 15.2a2.6 2.6 0 0 0 2.1 2.5.6.6 0 0 1-.2 1.2 3.8 3.8 0 0 1-3.1-3.7c0-.7.3-1.5.7-2.2a.6.6 0 0 1 1 .6c-.3.6-.5 1.1-.5 1.6z"/>
+        </svg>
         <span class="res-lbl">Su</span>
         <span class="res-val" id="res-water">0</span>
         <span class="res-trend" id="trend-water"></span>
       </div>
       <div class="res-pill" data-res="food" title="Gıda (Tarım Kubbesi Su'dan üretir)">
-        <span class="res-dot" style="background:#4ade80"></span>
+        <svg class="res-ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#4ade80">
+          <path fill="currentColor" d="M19.8 4.2C13.6 4 8.2 6.8 6.1 12.2c-.8 2-.9 4.1-.4 5.9l-1.5 1.5a.9.9 0 0 0 1.3 1.3l1.5-1.5c1.8.5 3.9.4 5.9-.4 5.4-2.1 8.2-7.5 7.9-13.8a1 1 0 0 0-1-1z"/>
+          <path fill="none" stroke="rgba(15,23,42,0.55)" stroke-width="1.8" stroke-linecap="round" d="M8.2 15.8c2.2-2.2 5-4.3 8.1-6"/>
+        </svg>
         <span class="res-lbl">Gıda</span>
         <span class="res-val" id="res-food">0</span>
         <span class="res-trend" id="trend-food"></span>
       </div>
       <div class="hud-sep"></div>
       <div class="res-pill" data-res="ice" title="Buz (Robot toplar → Su Kubbesi işler)">
-        <span class="res-dot" style="background:#bae6fd"></span>
+        <svg class="res-ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#bae6fd">
+          <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.5v19M3.8 7.25l16.4 9.5M20.2 7.25l-16.4 9.5"/>
+            <path d="M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/>
+            <path d="M4.5 10.5L7.8 9.6 7 6.3M19.5 13.5l-3.3.9.8 3.3"/>
+            <path d="M17 6.3l-.8 3.3 3.3.9M7 17.7l.8-3.3-3.3-.9"/>
+          </g>
+        </svg>
         <span class="res-lbl">Buz</span>
         <span class="res-val" id="res-ice">0</span>
       </div>
       <div class="res-pill" data-res="rawMetal" title="Ham Metal (Robot toplar → Metal İşleme kubbesi işler)">
-        <span class="res-dot" style="background:#d97706"></span>
+        <svg class="res-ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#f59e0b">
+          <path fill="currentColor" d="M12 2.5L15.4 7.8 14.2 20.5H9.8L8.6 7.8z"/>
+          <path fill="#d97706" d="M5.2 8.2L7.6 19.8H3.6L2.4 13z"/>
+          <path fill="#fbbf24" d="M18.8 9.2L21.6 13.4 20.2 19.8H16.2z"/>
+          <path fill="#fef3c7" opacity="0.55" d="M12 2.5l1.5 5.3-1.5 10.6-1.5-10.6z"/>
+        </svg>
         <span class="res-lbl">Ham</span>
         <span class="res-val" id="res-rawMetal">0</span>
       </div>
       <div class="res-pill" data-res="metal" title="İşlenmiş Metal (Yeni kubbe, tünel ve robot inşaatı)">
-        <span class="res-dot" style="background:#e2e8f0"></span>
+        <svg class="res-ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#e2e8f0">
+          <path fill="currentColor" fill-rule="evenodd" d="M12 2.2l8.5 4.9v9.8L12 21.8l-8.5-4.9V7.1L12 2.2zm0 5.6a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4z"/>
+          <path fill="#94a3b8" d="M20.5 7.1v9.8L12 21.8v-3l5.9-3.4V8.6z"/>
+          <path fill="#ffffff" opacity="0.55" d="M12 2.2L3.5 7.1l2.6 1.5L12 5.2l5.9 3.4 2.6-1.5z"/>
+        </svg>
         <span class="res-lbl">Metal</span>
         <span class="res-val" id="res-metal">0</span>
         <span class="res-trend" id="trend-metal"></span>
@@ -71,6 +95,7 @@
         <span class="pop-label">Nüfus</span>
         <strong id="hud-pop">1</strong>
         <span class="pop-sub" id="hud-idle">(1 boş)</span>
+        <span class="res-trend" id="trend-pop"></span>
       </div>
 
       <div class="stage-pill" id="stage-pill" title="İlerleme Aşaması">
@@ -141,12 +166,29 @@
 
       <div class="hub-sec-title" style="margin-top:10px">Üretim Zinciri</div>
       <div class="hub-chain">
-        <div class="chain-row"><span>❄️ Buz</span> <span>→</span> <span>💧 Su</span> <span>→</span> <span>🌿 Gıda</span></div>
-        <div class="chain-row"><span>🪨 Ham Metal</span> <span>→</span> <span>🔩 Metal (İnşa)</span></div>
-        <div class="chain-row"><span>💧 Su + 🌿 Gıda</span> <span>→</span> <span>👤 Görevli</span></div>
+        <div class="chain-row">
+          <span class="chain-item"><svg class="res-ico res-ico-sm" viewBox="0 0 24 24" aria-hidden="true" style="color:#bae6fd"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M20.2 7.25l-16.4 9.5"/><path d="M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/><path d="M4.5 10.5L7.8 9.6 7 6.3M19.5 13.5l-3.3.9.8 3.3"/><path d="M17 6.3l-.8 3.3 3.3.9M7 17.7l.8-3.3-3.3-.9"/></g></svg>Buz</span>
+          <span>→</span>
+          <span class="chain-item"><svg class="res-ico res-ico-sm" viewBox="0 0 24 24" aria-hidden="true" style="color:#38bdf8"><path fill="currentColor" d="M12 2.5C12 2.5 5.5 10 5.5 14.8a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z"/><path fill="rgba(15,23,42,0.35)" d="M9.4 15.2a2.6 2.6 0 0 0 2.1 2.5.6.6 0 0 1-.2 1.2 3.8 3.8 0 0 1-3.1-3.7c0-.7.3-1.5.7-2.2a.6.6 0 0 1 1 .6c-.3.6-.5 1.1-.5 1.6z"/></svg>Su</span>
+          <span>→</span>
+          <span class="chain-item"><svg class="res-ico res-ico-sm" viewBox="0 0 24 24" aria-hidden="true" style="color:#4ade80"><path fill="currentColor" d="M19.8 4.2C13.6 4 8.2 6.8 6.1 12.2c-.8 2-.9 4.1-.4 5.9l-1.5 1.5a.9.9 0 0 0 1.3 1.3l1.5-1.5c1.8.5 3.9.4 5.9-.4 5.4-2.1 8.2-7.5 7.9-13.8a1 1 0 0 0-1-1z"/><path fill="none" stroke="rgba(15,23,42,0.55)" stroke-width="1.8" stroke-linecap="round" d="M8.2 15.8c2.2-2.2 5-4.3 8.1-6"/></svg>Gıda</span>
+        </div>
+        <div class="chain-row">
+          <span class="chain-item"><svg class="res-ico res-ico-sm" viewBox="0 0 24 24" aria-hidden="true" style="color:#f59e0b"><path fill="currentColor" d="M12 2.5L15.4 7.8 14.2 20.5H9.8L8.6 7.8z"/><path fill="#d97706" d="M5.2 8.2L7.6 19.8H3.6L2.4 13z"/><path fill="#fbbf24" d="M18.8 9.2L21.6 13.4 20.2 19.8H16.2z"/><path fill="#fef3c7" opacity="0.55" d="M12 2.5l1.5 5.3-1.5 10.6-1.5-10.6z"/></svg>Ham Metal</span>
+          <span>→</span>
+          <span class="chain-item"><svg class="res-ico res-ico-sm" viewBox="0 0 24 24" aria-hidden="true" style="color:#e2e8f0"><path fill="currentColor" fill-rule="evenodd" d="M12 2.2l8.5 4.9v9.8L12 21.8l-8.5-4.9V7.1L12 2.2zm0 5.6a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4z"/><path fill="#94a3b8" d="M20.5 7.1v9.8L12 21.8v-3l5.9-3.4V8.6z"/><path fill="#ffffff" opacity="0.55" d="M12 2.2L3.5 7.1l2.6 1.5L12 5.2l5.9 3.4 2.6-1.5z"/></svg>Metal (İnşa)</span>
+        </div>
+        <div class="chain-row">
+          <span class="chain-item"><svg class="res-ico res-ico-sm" viewBox="0 0 24 24" aria-hidden="true" style="color:#38bdf8"><path fill="currentColor" d="M12 2.5C12 2.5 5.5 10 5.5 14.8a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z"/><path fill="rgba(15,23,42,0.35)" d="M9.4 15.2a2.6 2.6 0 0 0 2.1 2.5.6.6 0 0 1-.2 1.2 3.8 3.8 0 0 1-3.1-3.7c0-.7.3-1.5.7-2.2a.6.6 0 0 1 1 .6c-.3.6-.5 1.1-.5 1.6z"/></svg>Su</span>
+          <span>+</span>
+          <span class="chain-item"><svg class="res-ico res-ico-sm" viewBox="0 0 24 24" aria-hidden="true" style="color:#4ade80"><path fill="currentColor" d="M19.8 4.2C13.6 4 8.2 6.8 6.1 12.2c-.8 2-.9 4.1-.4 5.9l-1.5 1.5a.9.9 0 0 0 1.3 1.3l1.5-1.5c1.8.5 3.9.4 5.9-.4 5.4-2.1 8.2-7.5 7.9-13.8a1 1 0 0 0-1-1z"/><path fill="none" stroke="rgba(15,23,42,0.55)" stroke-width="1.8" stroke-linecap="round" d="M8.2 15.8c2.2-2.2 5-4.3 8.1-6"/></svg>Gıda</span>
+          <span>→</span>
+          <span class="chain-item"><svg class="res-ico res-ico-sm" viewBox="0 0 24 24" aria-hidden="true" style="color:#c084fc"><circle cx="12" cy="7.5" r="4" fill="currentColor"/><path fill="currentColor" d="M4.5 20.5c0-3.9 3.4-6.5 7.5-6.5s7.5 2.6 7.5 6.5a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/></svg>Görevli</span>
+        </div>
       </div>
 
-      <button id="btn-open-guide" class="action-btn primary" style="width:100%;margin-top:10px">📖 Koloni Kitapçığı</button>
+      <div class="hub-sec-title" style="margin-top:10px">Tavsiyeler</div>
+      <div id="hub-advice" class="hub-advice"></div>
     </div>
 
     <!-- Specialist Assignment -->
@@ -178,7 +220,9 @@
     <div class="dc-actions">
       <button id="dc-repair" class="action-btn danger hidden">Onar (3 Metal)</button>
       <button id="dc-toggle" class="action-btn">Sistemi Kapat</button>
+      <button id="dc-open-crew" class="action-btn hidden" title="Koloni görevlilerini yönet">● Görevliler</button>
     </div>
+    <button id="btn-open-guide" class="action-btn primary hidden" style="width:100%;margin-top:6px">📖 Koloni Kitapçığı</button>
   </aside>
 
   <!-- ROBOT MANAGEMENT POPOVER -->
@@ -190,15 +234,12 @@
 
     <div class="drawer-section">
       <div class="section-row">
-        <span class="section-label">Aktif Robotlar (<span id="rp-count">1</span>/6)</span>
-        <button id="rp-build-bot" class="action-btn primary small">+ Robot Üret</button>
+        <span class="section-label">Aktif Robotlar (<span id="rp-count">1</span>/<span id="rp-max">10</span>)</span>
+        <button id="rp-build-bot" class="action-btn primary small">+ Yeni Robot</button>
       </div>
+      <div class="robot-legend">Her seviye: <strong>+4 Kargo</strong> · <strong>+%12 Hız</strong> · <strong>+%18 Kazı</strong> (Sv.5+ Fırtına Kalkanı)</div>
+      <div id="rp-fab-note" class="muted-note" style="margin:0 0 8px;font-size:11px"></div>
       <div id="rp-list" class="robot-list"></div>
-    </div>
-
-    <div class="drawer-section">
-      <div class="section-label">Yükseltmeler <span id="rp-fab-note" class="muted-note"></span></div>
-      <div id="rp-upgrades" class="upgrade-grid"></div>
     </div>
   </aside>
 
@@ -212,8 +253,25 @@
       <span>Toplam: <strong id="cp-total">1</strong></span>
       <span>Boşta: <strong id="cp-idle">1</strong></span>
     </div>
+    <button id="cp-auto-crew" class="action-btn hidden" style="width:100%;margin-bottom:10px" title="Boş görevlileri en ihtiyaç duyulan kubbelere otomatik atar">⚡ Oto Görevlendirme: Kapalı</button>
     <div id="cp-list" class="crew-list"></div>
   </aside>
+
+  <!-- ENERGY SUBMENU (Opens upward above Enerji button) -->
+  <div id="energy-submenu" class="glass-bar dock-submenu hidden">
+    <button class="dock-btn" data-tool="build" data-build="power" title="Enerji Kubbesi (Batarya & Dağıtım)">
+      <span class="dock-ico" style="color:#facc15">⚡</span>
+      <span class="dock-lbl">Kubbe</span>
+    </button>
+    <button class="dock-btn" data-tool="build" data-build="solar" title="Güneş Paneli (Gündüz Elektrik)">
+      <span class="dock-ico" style="color:#fde047">▤</span>
+      <span class="dock-lbl">Güneş</span>
+    </button>
+    <button class="dock-btn" data-tool="build" data-build="wind" title="Rüzgar Türbini (Gece/Fırtına Elektrik)">
+      <span class="dock-ico" style="color:#cbd5e1">✳</span>
+      <span class="dock-lbl">Türbin</span>
+    </button>
+  </div>
 
   <!-- BOTTOM BUILD & MANAGEMENT DOCK -->
   <nav id="bottom-dock" class="glass-bar">
@@ -228,9 +286,9 @@
 
     <div class="hud-sep"></div>
 
-    <button class="dock-btn" data-tool="build" data-build="power" title="Enerji Kubbesi (Batarya & Dağıtım)">
+    <button class="dock-btn" id="btn-energy-menu" title="Enerji Yapıları (Kubbe, Güneş, Türbin)">
       <span class="dock-ico" style="color:#facc15">⚡</span>
-      <span class="dock-lbl">Enerji</span>
+      <span class="dock-lbl">Enerji ▴</span>
     </button>
     <button class="dock-btn" data-tool="build" data-build="water" title="Su Kubbesi (Buz → Temiz Su)">
       <span class="dock-ico" style="color:#38bdf8">💧</span>
@@ -251,24 +309,9 @@
 
     <div class="hud-sep"></div>
 
-    <button class="dock-btn" data-tool="build" data-build="solar" title="Güneş Paneli (Gündüz Elektrik)">
-      <span class="dock-ico" style="color:#fde047">▤</span>
-      <span class="dock-lbl">Güneş</span>
-    </button>
-    <button class="dock-btn" data-tool="build" data-build="wind" title="Rüzgar Türbini (Gece/Fırtına Elektrik)">
-      <span class="dock-ico" style="color:#cbd5e1">✳</span>
-      <span class="dock-lbl">Türbin</span>
-    </button>
-
-    <div class="hud-sep"></div>
-
     <button class="dock-btn" id="btn-robots" title="Robot Yönetimi & Yükseltme">
       <span class="dock-ico">◈</span>
       <span class="dock-lbl">Robotlar</span>
-    </button>
-    <button class="dock-btn" id="btn-crew" title="Görevli Atama">
-      <span class="dock-ico">●</span>
-      <span class="dock-lbl">Görevli</span>
     </button>
   </nav>
 
@@ -340,11 +383,11 @@
     </div>
   </div>
 
-  <script defer src="src/sim/config.js"></script>
-  <script defer src="src/sim/state.js"></script>
-  <script defer src="src/sim/simulation.js"></script>
-  <script defer src="src/render/renderer.js"></script>
-  <script defer src="src/ui/ui.js"></script>
-  <script defer src="src/main.js"></script>
+  <script defer src="src/sim/config.js?v=10"></script>
+  <script defer src="src/sim/state.js?v=10"></script>
+  <script defer src="src/sim/simulation.js?v=12"></script>
+  <script defer src="src/render/renderer.js?v=10"></script>
+  <script defer src="src/ui/ui.js?v=12"></script>
+  <script defer src="src/main.js?v=10"></script>
 </body>
 </html>

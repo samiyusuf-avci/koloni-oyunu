@@ -52,9 +52,10 @@
       basePowerUse: 1.5,
       heatNeed: 1.5,
       storage: { power: 100, water: 80, food: 80, ice: 80, rawMetal: 80, metal: 120 },
-      maxSpecialists: 2,
+      minSpecialists: 1,
+      maxSpecialists: 5,
       specialistRole: 'Kontrol',
-      specialistDesc: 'Robot verimi 2x / çalışan',
+      specialistDesc: 'Robot verimi 1x–5x (+1x / çalışan, en az 1)',
       // Emergency shuttle trickle so colony never soft-locks
       io: {
         in:  { power: 1.5, rawMetal: 0.2 },
@@ -209,8 +210,14 @@
     mineRate: 4.2,
     cleanRate: 48,
     repairRate: 30,
-    buildCost: 14,
-    maxRobots: 6,
+    buildCostStep: 20, // 2. robot: 20, 3. robot: 40, 4. robot: 60 ... 10. robot: 180 Metal
+    maxRobots: 10,
+    maxLevel: 10,
+    upgradeBaseCost: 10, // Sv.1->2: 10, Sv.2->3: 20 ... Sv.9->10: 90 Metal
+    upgradeCostStep: 10,
+    cargoPerLevel: 4,
+    speedPerLevel: 0.12,
+    minePerLevel: 0.18,
   };
 
   const ROBOT_UPGRADES = {
