@@ -659,6 +659,9 @@
             : popNetPerMin.toFixed(1);
         const activeInc = s.telemetry.activeIncubators || 0;
         const nextSec = s.telemetry.nextBirthSec;
+        const waitingInc = s.domes.filter(
+          (d) => d.type === 'incubator' && d.connected && d.enabled && d.incubating && d.missingInput
+        );
         let popDetailHtml = '';
         if (s.crisis && s.crisis.active) {
           popDetailHtml = `<div class="hub-pop-sub"><span>Kaynak yetersiz</span><span style="color:#f87171">Kayıp riski</span></div>`;
@@ -667,6 +670,11 @@
           const secs = Math.ceil(nextSec % 60);
           const etaTxt = mins > 0 ? `${mins}dk ${secs}s` : `${secs}s`;
           popDetailHtml = `<div class="hub-pop-sub"><span>${activeInc} aktif kuluçka</span><span>Sonraki: ~${etaTxt}</span></div>`;
+        } else if (waitingInc.length > 0) {
+          const sample = waitingInc[0];
+          const resMeta = RESOURCES[sample.missingInput] || { label: sample.missingInput };
+          const reqTxt = sample.reserveNeeded > 0 ? `${resMeta.label} (${sample.reserveNeeded}+)` : resMeta.label;
+          popDetailHtml = `<div class="hub-pop-sub"><span>Kuluçkalar beklemede</span><span style="color:#fbbf24">${reqTxt} gerekli</span></div>`;
         }
         const popRowHtml = `<div class="hub-res-row hub-pop-row">
           <span class="hub-res-name">${renderResourceIcon('pop', '#c084fc')}Nüfus</span>
@@ -790,6 +798,29 @@
         } else {
           add('warn', 'Enerji açığı var; Güneş Paneli veya Rüzgar Türbini kur.');
         }
+      }
+      const activeInc = s.telemetry.activeIncubators || 0;
+      const waitingIncFood = s.domes.find(
+        (d) => d.type === 'incubator' && d.connected && d.enabled && d.incubating && d.missingInput === 'food'
+      );
+      if (waitingIncFood) {
+        const req = waitingIncFood.reserveNeeded > 0 ? ` (${waitingIncFood.reserveNeeded}+ gerekli)` : '';
+        const msg =
+          activeInc === 0
+            ? `Nüfus artışı durdu: Kuluçkalar gıda rezervi bekliyor${req}. Yeni Tarım Kubbesi kur.`
+            : `Kuluçkalar gıda rezervi sınırında yavaş çalışıyor${req}; yeni Tarım Kubbesi ekle.`;
+        add('warn', msg);
+      }
+      const waitingIncWater = s.domes.find(
+        (d) => d.type === 'incubator' && d.connected && d.enabled && d.incubating && d.missingInput === 'water'
+      );
+      if (waitingIncWater) {
+        const req = waitingIncWater.reserveNeeded > 0 ? ` (${waitingIncWater.reserveNeeded}+ gerekli)` : '';
+        const msg =
+          activeInc === 0
+            ? `Nüfus artışı durdu: Kuluçkalar su rezervi bekliyor${req}. Yeni Su Kubbesi kur.`
+            : `Kuluçkalar su rezervi sınırında yavaş çalışıyor${req}; yeni Su Kubbesi ekle.`;
+        add('warn', msg);
       }
       if (s.resources.ice < 15 && s.domes.some((d) => d.type === 'water' && d.missingInput === 'ice')) {
         add('warn', 'Su kubbeleri Buz bekliyor; robotları "Buz Topla" moduna al.');
