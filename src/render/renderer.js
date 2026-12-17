@@ -14,7 +14,6 @@
         x: MC.Config.WORLD.WIDTH / 2,
         y: MC.Config.WORLD.HEIGHT / 2,
         zoom: 1.0,
-        targetZoom: 1.0,
       };
 
       // Offscreen static terrain cache
@@ -37,6 +36,7 @@
     }
 
     resize() {
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = this.canvas.getBoundingClientRect();
       this.width = rect.width || window.innerWidth;
       this.height = rect.height || window.innerHeight;
@@ -67,12 +67,19 @@
     }
 
     zoomAt(delta, sx, sy) {
-      const before = this.screenToWorld(sx, sy);
       const factor = delta > 0 ? 0.9 : 1.11;
-      this.camera.zoom = Math.max(0.55, Math.min(1.85, this.camera.zoom * factor));
+      this.zoomByFactor(factor, sx, sy);
+    }
+
+    zoomByFactor(factor, sx, sy) {
+      const before = this.screenToWorld(sx, sy);
+      this.camera.zoom = Math.max(0.38, Math.min(1.85, this.camera.zoom * factor));
       const after = this.screenToWorld(sx, sy);
       this.camera.x += before.x - after.x;
       this.camera.y += before.y - after.y;
+      const { WORLD } = MC.Config;
+      this.camera.x = Math.max(180, Math.min(WORLD.WIDTH - 180, this.camera.x));
+      this.camera.y = Math.max(180, Math.min(WORLD.HEIGHT - 180, this.camera.y));
     }
 
     _buildTerrainCache(state) {
@@ -892,7 +899,7 @@
           const inRange = dist <= MC.Config.WORLD.MAX_TUNNEL_LENGTH;
           const optimal = dist <= MC.Config.WORLD.OPTIMAL_TUNNEL_LENGTH;
           const cost = sim.getTunnelCost(dist);
-          const canAfford = state.resources.parts >= cost;
+          const canAfford = state.resources.metal >= cost;
           const ok = inRange && canAfford;
 
           ctx.save();
@@ -929,6 +936,71 @@
           ctx.fillText(label, mx, my);
           ctx.restore();
         }
+      } else if (uiState.tool === 'demolish' && uiState.demolishTarget) {
+        const tgt = uiState.demolishTarget;
+        ctx.save();
+        if (tgt.kind === 'dome' || tgt.kind === 'external') {
+          const ent = tgt.entity;
+          const bp = MC.Config.BUILDINGS[ent.type];
+          const isHub = tgt.kind === 'dome' && ent.type === 'hub';
+          const r = (ent.radius || bp.radius || 20) + 6;
+          ctx.beginPath();
+          ctx.arc(ent.x, ent.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = isHub ? 'rgba(148, 163, 184, 0.16)' : 'rgba(239, 68, 68, 0.22)';
+          ctx.fill();
+          ctx.strokeStyle = isHub ? '#94a3b8' : '#f87171';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([5, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          const refund = isHub
+            ? 0
+            : tgt.kind === 'dome'
+            ? sim.getDomeDemolishRefund(ent.id)
+            : sim.getDemolishRefund(ent.type);
+          const label = isHub ? 'Merkez Üs yıkılamaz' : `${bp.name} · Yık (+${refund} Metal)`;
+          ctx.font = '600 12px Inter, system-ui, sans-serif';
+          const tw = ctx.measureText(label).width;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+          ctx.beginPath();
+          ctx.roundRect(ent.x - tw / 2 - 10, ent.y - r - 28, tw + 20, 22, 6);
+          ctx.fill();
+          ctx.fillStyle = isHub ? '#cbd5e1' : '#fca5a5';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, ent.x, ent.y - r - 17);
+        } else if (tgt.kind === 'tunnel') {
+          const t = tgt.entity;
+          const a = sim.getDome(t.fromId);
+          const b = sim.getDome(t.toId);
+          if (a && b) {
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = 'rgba(248, 113, 113, 0.9)';
+            ctx.lineWidth = 8;
+            ctx.setLineDash([7, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            const mx = (a.x + b.x) / 2;
+            const my = (a.y + b.y) / 2 - 18;
+            const refund = sim.getTunnelDemolishRefund(t.length);
+            const label = `Tünel · Kaldır (+${refund} Metal)`;
+            ctx.font = '600 12px Inter, system-ui, sans-serif';
+            const tw = ctx.measureText(label).width;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+            ctx.beginPath();
+            ctx.roundRect(mx - tw / 2 - 10, my - 11, tw + 20, 22, 6);
+            ctx.fill();
+            ctx.fillStyle = '#fca5a5';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, mx, my);
+          }
+        }
+        ctx.restore();
       }
     }
 

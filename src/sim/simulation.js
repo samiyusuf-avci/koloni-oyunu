@@ -33,18 +33,33 @@
     }
 
     deserialize(data) {
-      if (!data || data.version !== 2 || !data.state || !Array.isArray(data.state.domes)) {
+      if (
+        !data ||
+        data.version !== 2 ||
+        !data.state ||
+        !Array.isArray(data.state.domes) ||
+        data.state.domes.length === 0 ||
+        data.state.domes[0].type !== 'hub'
+      ) {
         return false;
       }
       const base = MC.State.createInitialState(2049);
       const loaded = data.state;
+      const loadedTel = loaded.telemetry || {};
       this.state = {
         ...base,
         ...loaded,
+        speed: loaded.speed === 2 ? 2 : 1,
+        paused: Boolean(loaded.paused),
         resources: { ...base.resources, ...(loaded.resources || {}) },
         caps: { ...base.caps, ...(loaded.caps || {}) },
         netRates: { ...base.netRates, ...(loaded.netRates || {}) },
-        telemetry: { ...base.telemetry, ...(loaded.telemetry || {}) },
+        telemetry: {
+          ...base.telemetry,
+          ...loadedTel,
+          prod: { ...base.telemetry.prod, ...(loadedTel.prod || {}) },
+          cons: { ...base.telemetry.cons, ...(loadedTel.cons || {}) },
+        },
         env: { ...base.env, ...(loaded.env || {}) },
         upgrades: { ...base.upgrades, ...(loaded.upgrades || {}) },
         nextId: { ...base.nextId, ...(loaded.nextId || {}) },
@@ -52,8 +67,15 @@
       };
       for (const d of this.state.domes) {
         if (d.missingInput === undefined) d.missingInput = null;
+        if (!Number.isFinite(d.reserveNeeded)) d.reserveNeeded = 0;
+        if (typeof d.starved !== 'boolean') d.starved = false;
         if (!d.ratesIn) d.ratesIn = {};
         if (!d.ratesOut) d.ratesOut = {};
+      }
+      for (const t of this.state.tunnels) {
+        if (!Array.isArray(t.particles) || t.particles.length === 0) {
+          this._initTunnelParticles(t);
+        }
       }
       const maxRobotLvl = MC.Config.ROBOT_BASE.maxLevel || 10;
       const legacyUpg = loaded.upgrades || {};
@@ -131,7 +153,7 @@
     getPowerSpecialistBonus() {
       let maxSpecs = 0;
       for (const d of this.state.domes) {
-        if (d.type === 'power' && d.connected && d.enabled && !d.frozen) {
+        if (d.type === 'power' && d.connected && d.enabled && !d.frozen && d.pressure >= 20) {
           if (d.specialists > maxSpecs) maxSpecs = d.specialists;
         }
       }
@@ -344,6 +366,13 @@
         return { ok: false, reason: 'Tünel çok uzun' };
       }
 
+      for (const d of this.state.domes) {
+        if (d.id === fromId || d.id === toId) continue;
+        if (this._pointToSegmentDist(d.x, d.y, a.x, a.y, b.x, b.y) < d.radius + 8) {
+          return { ok: false, reason: 'Tünel başka bir kubbeden geçiyor' };
+        }
+      }
+
       const cost = this.getTunnelCost(length);
       if (this.state.resources.metal < cost) {
         return { ok: false, reason: `Yetersiz Metal (${cost} gerekli)`, cost, length };
@@ -364,6 +393,117 @@
       this.state.tunnels.push(tunnel);
       this._updateNetwork();
       return { ok: true, tunnel };
+    }
+
+    getDemolishRefund(type) {
+      const bp = MC.Config.BUILDINGS[type];
+      if (!bp || !bp.buildCost || !bp.buildCost.metal) return 0;
+      return Math.max(1, Math.floor(bp.buildCost.metal * 0.5));
+    }
+
+    getTunnelDemolishRefund(length) {
+      return Math.max(1, Math.floor(this.getTunnelCost(length) * 0.5));
+    }
+
+    getDomeDemolishRefund(domeId) {
+      const dome = this.getDome(domeId);
+      if (!dome || dome.type === 'hub') return 0;
+      let refund = this.getDemolishRefund(dome.type);
+      for (const t of this.state.tunnels) {
+        if (t.fromId === domeId || t.toId === domeId) {
+          refund += this.getTunnelDemolishRefund(t.length);
+        }
+      }
+      return refund;
+    }
+
+    demolishDome(domeId) {
+      const s = this.state;
+      const idx = s.domes.findIndex((d) => d.id === domeId);
+      if (idx === -1) return { ok: false, reason: 'Kubbe bulunamadı' };
+      const dome = s.domes[idx];
+      if (dome.type === 'hub') return { ok: false, reason: 'Merkez Üs yıkılamaz' };
+
+      const bp = MC.Config.BUILDINGS[dome.type];
+      let refund = this.getDemolishRefund(dome.type);
+
+      // Remove attached tunnels and refund 50% of their metal cost
+      const keptTunnels = [];
+      for (const t of s.tunnels) {
+        if (t.fromId === domeId || t.toId === domeId) {
+          refund += this.getTunnelDemolishRefund(t.length);
+        } else {
+          keptTunnels.push(t);
+        }
+      }
+      s.tunnels = keptTunnels;
+      s.domes.splice(idx, 1);
+
+      // Release any robot currently targeting this dome
+      for (const bot of s.robots) {
+        if (bot.targetType === 'dome' && bot.targetId === domeId) {
+          bot.state = 'idle';
+          bot.targetId = null;
+          bot.targetType = null;
+        }
+      }
+
+      this._recomputeCaps();
+      s.resources.metal = Math.min(s.caps.metal, s.resources.metal + refund);
+      for (const key of Object.keys(s.resources)) {
+        if (s.caps[key] !== undefined) {
+          s.resources[key] = Math.min(s.caps[key], s.resources[key]);
+        }
+      }
+      this._updateNetwork();
+      if (s.autoAssignCrew && this.canAutoAssignCrew()) {
+        this.autoAssignIdleSpecialists();
+      }
+      this._pushAlert('warn', `${bp.name} yıkıldı (+${refund} Metal)`, dome.x, dome.y);
+      if (MC.saveNow) MC.saveNow();
+      return { ok: true, refund };
+    }
+
+    demolishExternal(extId) {
+      const s = this.state;
+      const idx = s.externals.findIndex((e) => e.id === extId);
+      if (idx === -1) return { ok: false, reason: 'Yapı bulunamadı' };
+      const ext = s.externals[idx];
+      const bp = MC.Config.BUILDINGS[ext.type];
+      const refund = this.getDemolishRefund(ext.type);
+
+      s.externals.splice(idx, 1);
+      for (const bot of s.robots) {
+        if (bot.targetType === 'external' && bot.targetId === extId) {
+          bot.state = 'idle';
+          bot.targetId = null;
+          bot.targetType = null;
+        }
+      }
+
+      s.resources.metal = Math.min(s.caps.metal, s.resources.metal + refund);
+      this._pushAlert('warn', `${bp.name} söküldü (+${refund} Metal)`, ext.x, ext.y);
+      if (MC.saveNow) MC.saveNow();
+      return { ok: true, refund };
+    }
+
+    demolishTunnel(tunnelId) {
+      const s = this.state;
+      const idx = s.tunnels.findIndex((t) => t.id === tunnelId);
+      if (idx === -1) return { ok: false, reason: 'Tünel bulunamadı' };
+      const t = s.tunnels[idx];
+      const a = this.getDome(t.fromId);
+      const b = this.getDome(t.toId);
+      const refund = this.getTunnelDemolishRefund(t.length);
+
+      s.tunnels.splice(idx, 1);
+      s.resources.metal = Math.min(s.caps.metal, s.resources.metal + refund);
+      this._updateNetwork();
+      if (a && b) {
+        this._pushAlert('warn', `Tünel kaldırıldı (+${refund} Metal)`, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      }
+      if (MC.saveNow) MC.saveNow();
+      return { ok: true, refund };
     }
 
     toggleValve(tunnelId) {
@@ -529,8 +669,14 @@
       if (!r || !MC.Config.ROBOT_TASKS[taskMode]) return false;
       r.taskMode = taskMode;
       if (r.state !== 'returning') {
-        r.state = 'idle';
-        r.targetId = null;
+        const hub = this.state.domes[0];
+        if (r.cargoAmount > 0 && r.cargoType && taskMode !== r.cargoType && hub) {
+          this._sendBotToHub(r, hub);
+        } else {
+          r.state = 'idle';
+          r.targetId = null;
+          r.targetType = null;
+        }
       }
       return true;
     }
@@ -590,7 +736,7 @@
 
       this._updateEnvironment(dt);
       this._updateNetwork();
-      this._updatePressureAndLeaks(dt);
+      this._updatePressureAndLeaks(dt, cons);
       this._updatePowerAndThermals(dt, prod, cons);
       this._updateDomeProduction(dt, prod, cons);
       this._updateColonists(dt, cons);
@@ -732,7 +878,7 @@
       }
     }
 
-    _updatePressureAndLeaks(dt) {
+    _updatePressureAndLeaks(dt, cons) {
       const s = this.state;
 
       s.leakCooldown -= dt;
@@ -755,7 +901,9 @@
       }
 
       if (connectedLeaks > 0) {
-        s.resources.water = Math.max(0, s.resources.water - connectedLeaks * 0.7 * dt);
+        const leakWaterRate = connectedLeaks * 0.7;
+        s.resources.water = Math.max(0, s.resources.water - leakWaterRate * dt);
+        if (cons) cons.water = (cons.water || 0) + leakWaterRate;
       }
 
       for (const d of s.domes) {
@@ -799,7 +947,7 @@
       }
 
       for (const d of s.domes) {
-        if (d.type === 'power' && d.connected && d.enabled && !d.frozen) {
+        if (d.type === 'power' && d.connected && d.enabled && !d.frozen && d.pressure >= 20) {
           totalPowerGen += BUILDINGS.power.io.out.power * Math.pow(2, d.specialists);
         }
       }
@@ -818,7 +966,7 @@
         const bp = BUILDINGS[d.type];
         if (!d.connected || !d.enabled) continue;
         const isIncubatorStandby = d.type === 'incubator' && (!d.incubating || !canIncubate);
-        const isStarvedStandby = Boolean(d.missingInput);
+        const isStarvedStandby = Boolean(d.starved);
         const powerFactor = isIncubatorStandby || isStarvedStandby ? 0.25 : 1.0;
         domePowerDemand += (bp.basePowerUse || 0) * powerFactor;
         heatPowerDemand += (bp.heatNeed || 1) * coldFactor * 0.50;
@@ -885,6 +1033,7 @@
         d.ratesOut = {};
         d.missingInput = null;
         d.reserveNeeded = 0;
+        d.starved = false;
         if (d.efficiency <= 0) continue;
         if (d.type === 'incubator' && (!d.incubating || !canIncubate)) continue;
         const inputs = BUILDINGS[d.type].io.in || {};
@@ -955,6 +1104,7 @@
         const minRatio = d.type === 'incubator' ? 0.01 : 0.05;
         if (limitRatio < minRatio) {
           d.missingInput = limitingRes;
+          d.starved = true;
           if (d.type === 'incubator' && limitingRes && survivalReserve[limitingRes]) {
             d.reserveNeeded = Math.ceil(survivalReserve[limitingRes]);
           }
@@ -1059,6 +1209,9 @@
         }
         if (!target) break;
         target.specialists -= 1;
+      }
+      if (!this.canAutoAssignCrew()) {
+        s.autoAssignCrew = false;
       }
     }
 
@@ -1405,18 +1558,61 @@
       for (const type of ['ice', 'rawMetal']) {
         const activeCount = s.deposits.filter((d) => d.type === type && d.amount > 10).length;
         if (activeCount < 5) {
-          const angle = Math.random() * Math.PI * 2;
-          const dist = 320 + Math.random() * 480;
-          const x = Math.max(120, Math.min(WORLD.WIDTH - 120, hub.x + Math.cos(angle) * dist));
-          const y = Math.max(120, Math.min(WORLD.HEIGHT - 120, hub.y + Math.sin(angle) * dist));
+          const radius = 22 + Math.random() * 10;
+          let chosen = null;
+          for (let attempt = 0; attempt < 24; attempt++) {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 320 + Math.random() * 480;
+            const cx = Math.max(120, Math.min(WORLD.WIDTH - 120, hub.x + Math.cos(angle) * dist));
+            const cy = Math.max(120, Math.min(WORLD.HEIGHT - 120, hub.y + Math.sin(angle) * dist));
+            let blocked = false;
+            for (const d of s.domes) {
+              if (Math.hypot(d.x - cx, d.y - cy) < d.radius + radius + 28) {
+                blocked = true;
+                break;
+              }
+            }
+            if (!blocked) {
+              for (const e of s.externals) {
+                if (Math.hypot(e.x - cx, e.y - cy) < e.radius + radius + 24) {
+                  blocked = true;
+                  break;
+                }
+              }
+            }
+            if (!blocked) {
+              for (const dep of s.deposits) {
+                if (dep.amount > 0 && Math.hypot(dep.x - cx, dep.y - cy) < dep.radius + radius + 20) {
+                  blocked = true;
+                  break;
+                }
+              }
+            }
+            if (!blocked) {
+              for (const t of s.tunnels) {
+                const a = this.getDome(t.fromId);
+                const b = this.getDome(t.toId);
+                if (a && b && this._pointToSegmentDist(cx, cy, a.x, a.y, b.x, b.y) < radius + 22) {
+                  blocked = true;
+                  break;
+                }
+              }
+            }
+            if (!blocked) {
+              chosen = { x: cx, y: cy };
+              break;
+            }
+          }
+          if (!chosen) continue;
+
           const maxAmount = Math.round(450 + Math.random() * 400);
           const nextDepId = s.deposits.reduce((m, d) => Math.max(m, d.id), 0) + 1;
           s.deposits.push({
             id: nextDepId,
             type,
-            x,
-            y,
-            radius: 22 + Math.random() * 10,
+            x: chosen.x,
+            y: chosen.y,
+            radius,
             amount: maxAmount,
             maxAmount,
             seed: Math.random() * 100,
@@ -1424,8 +1620,8 @@
           this._pushAlert(
             'info',
             type === 'ice' ? 'Yeni Buz yatağı keşfedildi' : 'Yeni Ham Metal yatağı keşfedildi',
-            x,
-            y
+            chosen.x,
+            chosen.y
           );
         }
       }

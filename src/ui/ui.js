@@ -58,26 +58,31 @@
       this.canvas = canvas;
 
       this.uiState = {
-        tool: 'select', // 'select' | 'tunnel' | 'build'
+        tool: 'select', // 'select' | 'tunnel' | 'build' | 'demolish'
         buildType: null,
         selectedDomeId: null,
         tunnelFromId: null,
         hoverValveId: null,
+        demolishTarget: null,
         mouseWorld: null,
       };
 
       this._isDragging = false;
       this._dragMoved = false;
       this._dragStart = { x: 0, y: 0 };
+      this._touchMode = null; // 'pan' | 'pinch' | null
+      this._pinchDist = 0;
+      this._pinchMid = { x: 0, y: 0 };
+      this._lastTouchTime = 0;
       this._keys = new Set();
-      this._victoryShown = false;
+      this._victoryShown = Boolean(sim.state.victory);
       this._robotListSignature = '';
       this._crewListSignature = '';
-      this._upgradesBuilt = false;
 
       this._bindDOM();
       this._bindCanvasInput();
       this._bindKeyboard();
+      this._syncSpeedButtons();
     }
 
     _bindDOM() {
@@ -104,7 +109,15 @@
           const tool = btn.dataset.tool;
           const buildType = btn.dataset.build || null;
           this._closeEnergySubmenu();
-          this.setTool(tool, buildType);
+          // Tapping the active build/tunnel button again cancels back to Select (handy on mobile)
+          if (tool !== 'select' && this.uiState.tool === tool && this.uiState.buildType === buildType) {
+            this.setTool('select', null);
+          } else {
+            this.setTool(tool, buildType);
+            if (tool !== 'select' && this._isMobileLayout()) {
+              this._closeMobilePanels();
+            }
+          }
         });
       });
 
@@ -114,9 +127,12 @@
         const sub = $('energy-submenu');
         const willOpen = sub.classList.contains('hidden');
         if (willOpen) {
-          const btnRect = $('btn-energy-menu').getBoundingClientRect();
-          sub.style.left = `${btnRect.left + btnRect.width / 2}px`;
           sub.classList.remove('hidden');
+          const btnRect = $('btn-energy-menu').getBoundingClientRect();
+          const subW = sub.offsetWidth || 190;
+          const rawCenter = btnRect.left + btnRect.width / 2;
+          const clamped = Math.max(subW / 2 + 8, Math.min(window.innerWidth - subW / 2 - 8, rawCenter));
+          sub.style.left = `${clamped}px`;
         } else {
           sub.classList.add('hidden');
         }
@@ -124,10 +140,17 @@
 
       // Robot & Crew Drawers
       $('btn-robots').addEventListener('click', () => {
+        this._closeEnergySubmenu();
         $('crew-panel').classList.add('hidden');
         const open = !$('robot-panel').classList.toggle('hidden');
         $('btn-robots').classList.toggle('active', open);
-        if (open) this.renderRobotPanel();
+        if (open) {
+          if (this._isMobileLayout()) {
+            this.uiState.selectedDomeId = null;
+            $('dome-card').classList.add('hidden');
+          }
+          this.renderRobotPanel();
+        }
       });
       $('rp-close').addEventListener('click', () => {
         $('robot-panel').classList.add('hidden');
@@ -173,9 +196,23 @@
           this.updateDomeCard();
         }
       });
+      $('dc-demolish').addEventListener('click', () => {
+        if (!this.uiState.selectedDomeId) return;
+        const targetId = this.uiState.selectedDomeId;
+        const res = this.sim.demolishDome(targetId);
+        if (!res.ok) {
+          this._toast(res.reason);
+        } else {
+          if (this.uiState.tunnelFromId === targetId) this.uiState.tunnelFromId = null;
+          this.uiState.selectedDomeId = null;
+          $('dome-card').classList.add('hidden');
+          this.updateHUD();
+        }
+      });
       $('dc-repair').addEventListener('click', () => {
         if (this.uiState.selectedDomeId) {
-          this.sim.repairDome(this.uiState.selectedDomeId);
+          const ok = this.sim.repairDome(this.uiState.selectedDomeId);
+          if (!ok) this._toast('Yetersiz Metal (3 gerekli)');
           this.updateDomeCard();
         }
       });
@@ -189,7 +226,13 @@
         $('robot-panel').classList.add('hidden');
         $('btn-robots').classList.remove('active');
         const open = !$('crew-panel').classList.toggle('hidden');
-        if (open) this.renderCrewPanel();
+        if (open) {
+          if (this._isMobileLayout()) {
+            this.uiState.selectedDomeId = null;
+            $('dome-card').classList.add('hidden');
+          }
+          this.renderCrewPanel();
+        }
       });
 
       // Colony Handbook Modal (opened from Merkez Üs)
@@ -222,6 +265,19 @@
       });
     }
 
+    _isMobileLayout() {
+      return window.innerWidth <= 768;
+    }
+
+    _closeMobilePanels() {
+      const $ = (id) => document.getElementById(id);
+      this.uiState.selectedDomeId = null;
+      $('dome-card').classList.add('hidden');
+      $('robot-panel').classList.add('hidden');
+      $('crew-panel').classList.add('hidden');
+      $('btn-robots').classList.remove('active');
+    }
+
     _closeEnergySubmenu() {
       const sub = document.getElementById('energy-submenu');
       if (sub) sub.classList.add('hidden');
@@ -251,7 +307,7 @@
       $('end-modal').classList.add('hidden');
       this.renderer.camera.x = MC.Config.WORLD.WIDTH / 2;
       this.renderer.camera.y = MC.Config.WORLD.HEIGHT / 2;
-      this.renderer.camera.zoom = 1.0;
+      this.renderer.camera.zoom = this._isMobileLayout() ? 0.72 : 1.0;
       this.renderer._terrainBuilt = false;
       if (MC.saveNow) MC.saveNow();
     }
@@ -260,6 +316,7 @@
       this.uiState.tool = tool;
       this.uiState.buildType = buildType;
       this.uiState.tunnelFromId = null;
+      this.uiState.demolishTarget = null;
 
       document.querySelectorAll('#bottom-dock .dock-btn[data-tool], #energy-submenu .dock-btn[data-tool]').forEach((b) => {
         const match =
@@ -273,7 +330,10 @@
         energyBtn.classList.toggle('active', isEnergyBuild);
       }
 
-      this.canvas.classList.toggle('build-cursor', tool === 'build' || tool === 'tunnel');
+      this.canvas.classList.toggle(
+        'build-cursor',
+        tool === 'build' || tool === 'tunnel' || tool === 'demolish'
+      );
     }
 
     _syncSpeedButtons() {
@@ -308,6 +368,7 @@
         this._keys.add(e.code);
       });
       window.addEventListener('keyup', (e) => this._keys.delete(e.code));
+      window.addEventListener('blur', () => this._keys.clear());
     }
 
     updateCameraPan(frameDt) {
@@ -324,6 +385,7 @@
       c.addEventListener('contextmenu', (e) => e.preventDefault());
 
       c.addEventListener('mousedown', (e) => {
+        if (Date.now() - this._lastTouchTime < 500) return;
         if (e.button === 2) {
           // Right click cancels build/tunnel tool
           if (this.uiState.tool !== 'select') {
@@ -337,6 +399,7 @@
       });
 
       window.addEventListener('mousemove', (e) => {
+        if (Date.now() - this._lastTouchTime < 500) return;
         const rect = c.getBoundingClientRect();
         const sx = e.clientX - rect.left;
         const sy = e.clientY - rect.top;
@@ -354,6 +417,18 @@
           return;
         }
 
+        if (this.uiState.tool === 'demolish') {
+          this.uiState.demolishTarget = this._findDemolishTarget(
+            this.uiState.mouseWorld.x,
+            this.uiState.mouseWorld.y,
+            false
+          );
+          this.uiState.hoverValveId = null;
+          c.classList.toggle('pointer-cursor', Boolean(this.uiState.demolishTarget));
+          return;
+        }
+        this.uiState.demolishTarget = null;
+
         // Hover valve or dome check for crisp pointer cursor
         const valveTunnel = this._hitTestValve(this.uiState.mouseWorld.x, this.uiState.mouseWorld.y);
         const hoverDome = !valveTunnel ? this._hitTestDome(this.uiState.mouseWorld.x, this.uiState.mouseWorld.y) : null;
@@ -365,6 +440,7 @@
       });
 
       window.addEventListener('mouseup', (e) => {
+        if (Date.now() - this._lastTouchTime < 500) return;
         if (!this._isDragging) return;
         this._isDragging = false;
         c.classList.remove('dragging');
@@ -381,7 +457,112 @@
           return;
         }
         const world = this.renderer.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
-        this._handleCanvasClick(world.x, world.y);
+        this._handleCanvasClick(world.x, world.y, false);
+      });
+
+      // Touch controls: 1-finger pan/tap, 2-finger pinch-to-zoom + pan
+      c.addEventListener(
+        'touchstart',
+        (e) => {
+          this._lastTouchTime = Date.now();
+          e.preventDefault();
+          this._closeEnergySubmenu();
+          this._closeTaskMenus();
+
+          const rect = c.getBoundingClientRect();
+          if (e.touches.length === 1) {
+            const t = e.touches[0];
+            this._touchMode = 'pan';
+            this._dragMoved = false;
+            this._dragStart = { x: t.clientX, y: t.clientY };
+            this._touchStartPos = { x: t.clientX, y: t.clientY };
+            this.uiState.mouseWorld = this.renderer.screenToWorld(t.clientX - rect.left, t.clientY - rect.top);
+          } else if (e.touches.length >= 2) {
+            const t0 = e.touches[0];
+            const t1 = e.touches[1];
+            this._touchMode = 'pinch';
+            this._dragMoved = true;
+            this._pinchDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1;
+            this._pinchMid = {
+              x: (t0.clientX + t1.clientX) / 2,
+              y: (t0.clientY + t1.clientY) / 2,
+            };
+          }
+        },
+        { passive: false }
+      );
+
+      c.addEventListener(
+        'touchmove',
+        (e) => {
+          this._lastTouchTime = Date.now();
+          e.preventDefault();
+          const rect = c.getBoundingClientRect();
+
+          if (e.touches.length === 1 && this._touchMode === 'pan') {
+            const t = e.touches[0];
+            const totalDist = Math.hypot(
+              t.clientX - this._touchStartPos.x,
+              t.clientY - this._touchStartPos.y
+            );
+            if (totalDist > 9) this._dragMoved = true;
+            if (this._dragMoved) {
+              const dx = t.clientX - this._dragStart.x;
+              const dy = t.clientY - this._dragStart.y;
+              this.renderer.pan(dx, dy);
+              this._dragStart = { x: t.clientX, y: t.clientY };
+            }
+            this.uiState.mouseWorld = this.renderer.screenToWorld(t.clientX - rect.left, t.clientY - rect.top);
+          } else if (e.touches.length >= 2) {
+            const t0 = e.touches[0];
+            const t1 = e.touches[1];
+            const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1;
+            const mid = {
+              x: (t0.clientX + t1.clientX) / 2,
+              y: (t0.clientY + t1.clientY) / 2,
+            };
+            if (this._touchMode !== 'pinch') {
+              this._touchMode = 'pinch';
+              this._dragMoved = true;
+              this._pinchDist = dist;
+              this._pinchMid = mid;
+              return;
+            }
+            const factor = dist / Math.max(1, this._pinchDist);
+            this.renderer.pan(mid.x - this._pinchMid.x, mid.y - this._pinchMid.y);
+            this.renderer.zoomByFactor(factor, mid.x - rect.left, mid.y - rect.top);
+            this._pinchDist = dist;
+            this._pinchMid = mid;
+          }
+        },
+        { passive: false }
+      );
+
+      const endTouch = (e) => {
+        this._lastTouchTime = Date.now();
+        if (e.touches.length === 0) {
+          if (this._touchMode === 'pan' && !this._dragMoved && e.changedTouches.length > 0) {
+            const t = e.changedTouches[0];
+            const rect = c.getBoundingClientRect();
+            const world = this.renderer.screenToWorld(t.clientX - rect.left, t.clientY - rect.top);
+            this.uiState.mouseWorld = world;
+            this._handleCanvasClick(world.x, world.y, true);
+          }
+          this._touchMode = null;
+          this._dragMoved = false;
+        } else if (e.touches.length === 1 && this._touchMode === 'pinch') {
+          // Transition smoothly back to pan after lifting one finger, without triggering a tap
+          const t = e.touches[0];
+          this._touchMode = 'pan';
+          this._dragMoved = true;
+          this._dragStart = { x: t.clientX, y: t.clientY };
+          this._touchStartPos = { x: t.clientX, y: t.clientY };
+        }
+      };
+      c.addEventListener('touchend', endTouch, { passive: false });
+      c.addEventListener('touchcancel', () => {
+        this._touchMode = null;
+        this._dragMoved = false;
       });
 
       c.addEventListener(
@@ -395,27 +576,95 @@
       );
     }
 
-    _hitTestDome(wx, wy) {
+    _hitTestDome(wx, wy, isTouch = false) {
+      const pad = isTouch ? Math.max(10, 14 / this.renderer.camera.zoom) : 6;
       for (const d of this.sim.state.domes) {
-        if (Math.hypot(d.x - wx, d.y - wy) <= d.radius + 6) return d;
+        if (Math.hypot(d.x - wx, d.y - wy) <= d.radius + pad) return d;
       }
       return null;
     }
 
-    _hitTestValve(wx, wy) {
+    _hitTestValve(wx, wy, isTouch = false) {
+      const hitR = isTouch ? Math.max(18, 24 / this.renderer.camera.zoom) : 13;
       for (const t of this.sim.state.tunnels) {
         const a = this.sim.getDome(t.fromId);
         const b = this.sim.getDome(t.toId);
         if (!a || !b) continue;
         const mx = (a.x + b.x) / 2;
         const my = (a.y + b.y) / 2;
-        if (Math.hypot(mx - wx, my - wy) <= 13) return t;
+        if (Math.hypot(mx - wx, my - wy) <= hitR) return t;
       }
       return null;
     }
 
-    _handleCanvasClick(wx, wy) {
+    _hitTestExternal(wx, wy, isTouch = false) {
+      const pad = isTouch ? Math.max(12, 16 / this.renderer.camera.zoom) : 8;
+      for (const ext of this.sim.state.externals) {
+        const bp = MC.Config.BUILDINGS[ext.type];
+        const r = (ext.radius || (bp && bp.radius) || 20) + pad;
+        if (Math.hypot(ext.x - wx, ext.y - wy) <= r) return ext;
+      }
+      return null;
+    }
+
+    _hitTestTunnelLine(wx, wy, isTouch = false) {
+      const hitDist = isTouch ? Math.max(14, 18 / this.renderer.camera.zoom) : 10;
+      for (const t of this.sim.state.tunnels) {
+        const a = this.sim.getDome(t.fromId);
+        const b = this.sim.getDome(t.toId);
+        if (!a || !b) continue;
+        const vx = b.x - a.x;
+        const vy = b.y - a.y;
+        const lenSq = vx * vx + vy * vy || 1;
+        const proj = Math.max(0, Math.min(1, ((wx - a.x) * vx + (wy - a.y) * vy) / lenSq));
+        const px = a.x + proj * vx;
+        const py = a.y + proj * vy;
+        if (Math.hypot(wx - px, wy - py) <= hitDist) return t;
+      }
+      return null;
+    }
+
+    _findDemolishTarget(wx, wy, isTouch = false) {
+      const ext = this._hitTestExternal(wx, wy, isTouch);
+      if (ext) return { kind: 'external', entity: ext };
+      const dome = this._hitTestDome(wx, wy, isTouch);
+      if (dome) return { kind: 'dome', entity: dome };
+      const tunnel = this._hitTestTunnelLine(wx, wy, isTouch);
+      if (tunnel) return { kind: 'tunnel', entity: tunnel };
+      return null;
+    }
+
+    _handleCanvasClick(wx, wy, isTouch = false) {
       const { tool, buildType } = this.uiState;
+
+      if (tool === 'demolish') {
+        const tgt = this._findDemolishTarget(wx, wy, isTouch);
+        if (!tgt) return;
+        let res;
+        if (tgt.kind === 'external') {
+          res = this.sim.demolishExternal(tgt.entity.id);
+        } else if (tgt.kind === 'dome') {
+          res = this.sim.demolishDome(tgt.entity.id);
+          if (res.ok) {
+            if (this.uiState.tunnelFromId === tgt.entity.id) {
+              this.uiState.tunnelFromId = null;
+            }
+            if (this.uiState.selectedDomeId === tgt.entity.id) {
+              this.uiState.selectedDomeId = null;
+              document.getElementById('dome-card').classList.add('hidden');
+            }
+          }
+        } else if (tgt.kind === 'tunnel') {
+          res = this.sim.demolishTunnel(tgt.entity.id);
+        }
+        if (res && !res.ok) {
+          this._toast(res.reason);
+        } else {
+          this.uiState.demolishTarget = null;
+          this.updateHUD();
+        }
+        return;
+      }
 
       if (tool === 'build' && buildType) {
         const res = this.sim.buildBuilding(buildType, wx, wy);
@@ -424,13 +673,13 @@
         } else if (res.entity && MC.Config.BUILDINGS[buildType].category === 'dome') {
           this.uiState.selectedDomeId = res.entity.id;
           this.setTool('select', null);
-          this.updateDomeCard();
+          this._openDomeCard();
         }
         return;
       }
 
       if (tool === 'tunnel') {
-        const dome = this._hitTestDome(wx, wy);
+        const dome = this._hitTestDome(wx, wy, isTouch);
         if (!dome) return;
         if (!this.uiState.tunnelFromId) {
           this.uiState.tunnelFromId = dome.id;
@@ -443,20 +692,29 @@
       }
 
       // Select tool: check airlock valve first, then domes
-      const valve = this._hitTestValve(wx, wy);
+      const valve = this._hitTestValve(wx, wy, isTouch);
       if (valve) {
         this.sim.toggleValve(valve.id);
         return;
       }
 
-      const dome = this._hitTestDome(wx, wy);
+      const dome = this._hitTestDome(wx, wy, isTouch);
       if (dome) {
         this.uiState.selectedDomeId = dome.id;
-        this.updateDomeCard();
+        this._openDomeCard();
       } else {
         this.uiState.selectedDomeId = null;
         document.getElementById('dome-card').classList.add('hidden');
       }
+    }
+
+    _openDomeCard() {
+      if (this._isMobileLayout()) {
+        document.getElementById('robot-panel').classList.add('hidden');
+        document.getElementById('crew-panel').classList.add('hidden');
+        document.getElementById('btn-robots').classList.remove('active');
+      }
+      this.updateDomeCard();
     }
 
     _toast(msg) {
@@ -604,6 +862,9 @@
       if (!d.connected) {
         alertsEl.innerHTML += `<div class="dc-alert-chip">Ağdan izole (Tünel valfi kapalı).</div>`;
       }
+      if (d.type === 'incubator' && d.incubating && this.sim.state.embryos <= 0 && this.sim.state.population < 2) {
+        alertsEl.innerHTML += `<div class="dc-alert-chip warn">Yetiştirme için en az 2 birey veya embriyo gerekli.</div>`;
+      }
       if (d.missingInput) {
         const resMeta = RESOURCES[d.missingInput] || { label: d.missingInput };
         if (d.type === 'incubator' && d.reserveNeeded > 0 && (this.sim.state.resources[d.missingInput] || 0) >= 1) {
@@ -637,10 +898,14 @@
                 : (s.telemetry.prod[k] || 0) - (s.telemetry.cons[k] || 0);
             const cls = net > 0.05 ? 'pos' : net < -0.05 ? 'neg' : 'flat';
             const sign = net > 0.05 ? '+' : '';
+            const consVal = s.telemetry.cons[k] || 0;
+            const safeNet = Math.abs(net) < 0.05 ? 0 : net;
             const netTxt =
               k === 'ice' || k === 'rawMetal'
-                ? `−${(s.telemetry.cons[k] || 0).toFixed(1)}/s`
-                : `${sign}${net.toFixed(1)}/s`;
+                ? consVal > 0.05
+                  ? `−${consVal.toFixed(1)}/s`
+                  : '0.0/s'
+                : `${sign}${safeNet.toFixed(1)}/s`;
             return `<div class="hub-res-row">
               <span class="hub-res-name">${renderResourceIcon(k, meta.color)}${meta.label}</span>
               <span class="hub-res-stock">${val}/${cap}</span>
@@ -666,8 +931,9 @@
         if (s.crisis && s.crisis.active) {
           popDetailHtml = `<div class="hub-pop-sub"><span>Kaynak yetersiz</span><span style="color:#f87171">Kayıp riski</span></div>`;
         } else if (activeInc > 0 && nextSec !== null && isFinite(nextSec)) {
-          const mins = Math.floor(nextSec / 60);
-          const secs = Math.ceil(nextSec % 60);
+          const totalSecs = Math.max(0, Math.ceil(nextSec));
+          const mins = Math.floor(totalSecs / 60);
+          const secs = totalSecs % 60;
           const etaTxt = mins > 0 ? `${mins}dk ${secs}s` : `${secs}s`;
           popDetailHtml = `<div class="hub-pop-sub"><span>${activeInc} aktif kuluçka</span><span>Sonraki: ~${etaTxt}</span></div>`;
         } else if (waitingInc.length > 0) {
@@ -742,10 +1008,21 @@
       }
 
       // Action buttons
-      $('dc-repair').classList.toggle('hidden', !d.leaking);
+      const repairBtn = $('dc-repair');
+      repairBtn.classList.toggle('hidden', !d.leaking);
+      repairBtn.disabled = this.sim.state.resources.metal < 3;
       const toggleBtn = $('dc-toggle');
       toggleBtn.classList.toggle('hidden', d.type === 'hub');
       toggleBtn.textContent = d.enabled ? 'Sistemi Kapat' : 'Sistemi Aç';
+
+      const demolishBtn = $('dc-demolish');
+      if (demolishBtn) {
+        demolishBtn.classList.toggle('hidden', isHub);
+        if (!isHub) {
+          const refund = this.sim.getDomeDemolishRefund(d.id);
+          demolishBtn.textContent = `Yık (+${refund})`;
+        }
+      }
 
       const openCrewBtn = $('dc-open-crew');
       if (openCrewBtn) {
@@ -987,7 +1264,10 @@
         const maxed = lvl >= maxLvl;
         const upgCost = this.sim.getRobotUpgradeCost(bot);
         const stats = this.sim.getRobotStats(bot);
-        const speedMult = (1 + (lvl - 1) * (ROBOT_BASE.speedPerLevel || 0.12)).toFixed(1);
+        const speedMult = (
+          (1 + (lvl - 1) * (ROBOT_BASE.speedPerLevel || 0.12)) *
+          this.sim.getControlBonus()
+        ).toFixed(1);
         const mineMult = (1 + (lvl - 1) * (ROBOT_BASE.minePerLevel || 0.18)).toFixed(1);
 
         const lvlEl = row.querySelector('[data-role="level"]');

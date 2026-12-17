@@ -35,6 +35,8 @@
       ratesIn: {},
       ratesOut: {},
       missingInput: null,
+      reserveNeeded: 0,
+      starved: false,
       incubating: false,
       incubationProgress: 0,
       pulse: 0,

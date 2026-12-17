@@ -2,9 +2,12 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0f172a" />
   <title>MARS // Modüler Koloni Simülasyonu</title>
-  <link rel="stylesheet" href="style.css?v=12" />
+  <link rel="stylesheet" href="style.css?v=14" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -220,6 +223,7 @@
     <div class="dc-actions">
       <button id="dc-repair" class="action-btn danger hidden">Onar (3 Metal)</button>
       <button id="dc-toggle" class="action-btn">Sistemi Kapat</button>
+      <button id="dc-demolish" class="action-btn danger-outline hidden" title="Kubbe ve bağlı tünelleri yık (%50 Metal iadesi)">Yık</button>
       <button id="dc-open-crew" class="action-btn hidden" title="Koloni görevlilerini yönet">● Görevliler</button>
     </div>
     <button id="btn-open-guide" class="action-btn primary hidden" style="width:100%;margin-top:6px">📖 Koloni Kitapçığı</button>
@@ -282,6 +286,10 @@
     <button class="dock-btn" data-tool="tunnel" title="İki Kubbe Arası Tünel Çek">
       <span class="dock-ico">═</span>
       <span class="dock-lbl">Tünel</span>
+    </button>
+    <button class="dock-btn dock-btn-danger" data-tool="demolish" title="Yık / Sök (Kubbe, Güneş Paneli, Türbin, Tünel — %50 Metal iadesi)">
+      <span class="dock-ico">✕</span>
+      <span class="dock-lbl">Yık</span>
     </button>
 
     <div class="hud-sep"></div>
@@ -384,10 +392,10 @@
   </div>
 
   <script defer src="src/sim/config.js?v=10"></script>
-  <script defer src="src/sim/state.js?v=10"></script>
-  <script defer src="src/sim/simulation.js?v=12"></script>
-  <script defer src="src/render/renderer.js?v=10"></script>
-  <script defer src="src/ui/ui.js?v=13"></script>
-  <script defer src="src/main.js?v=10"></script>
+  <script defer src="src/sim/state.js?v=11"></script>
+  <script defer src="src/sim/simulation.js?v=14"></script>
+  <script defer src="src/render/renderer.js?v=13"></script>
+  <script defer src="src/ui/ui.js?v=16"></script>
+  <script defer src="src/main.js?v=12"></script>
 </body>
 </html>

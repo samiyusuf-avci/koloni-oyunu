@@ -12,9 +12,16 @@
       const parsed = JSON.parse(raw);
       const ok = sim.deserialize(parsed.sim);
       if (ok && parsed.camera) {
-        renderer.camera.x = parsed.camera.x;
-        renderer.camera.y = parsed.camera.y;
-        renderer.camera.zoom = parsed.camera.zoom;
+        const { WORLD } = MC.Config;
+        if (Number.isFinite(parsed.camera.x)) {
+          renderer.camera.x = Math.max(180, Math.min(WORLD.WIDTH - 180, parsed.camera.x));
+        }
+        if (Number.isFinite(parsed.camera.y)) {
+          renderer.camera.y = Math.max(180, Math.min(WORLD.HEIGHT - 180, parsed.camera.y));
+        }
+        if (Number.isFinite(parsed.camera.zoom)) {
+          renderer.camera.zoom = Math.max(0.38, Math.min(1.85, parsed.camera.zoom));
+        }
       }
       return ok;
     } catch (_) {
@@ -52,14 +59,22 @@
     const renderer = new MC.Renderer(canvas);
 
     // Restore previous colony automatically if present
-    loadSavedGame(sim, renderer);
+    const restored = loadSavedGame(sim, renderer);
+    if (!restored && window.innerWidth <= 768) {
+      renderer.camera.zoom = 0.72;
+    }
 
     const ui = new MC.UIController(sim, renderer, canvas);
 
     MC.saveNow = () => saveGame(sim, renderer);
     MC.clearSave = () => clearSavedGame();
 
-    window.addEventListener('resize', () => renderer.resize());
+    const handleResize = () => renderer.resize();
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', handleResize);
+    }
     window.addEventListener('beforeunload', () => saveGame(sim, renderer));
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') saveGame(sim, renderer);
