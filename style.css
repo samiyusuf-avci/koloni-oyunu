@@ -368,6 +368,115 @@ html, body {
   to { opacity: 1; transform: translate(-50%, 0); }
 }
 
+/* RICH DOCK HOVER TOOLTIP */
+.dock-tooltip {
+  position: fixed;
+  pointer-events: none;
+  z-index: 45;
+  min-width: 215px;
+  max-width: 295px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  transform: translate(-50%, 0);
+  animation: tooltipPop 0.12s ease-out;
+}
+
+@keyframes tooltipPop {
+  from { opacity: 0; transform: translate(-50%, 4px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.dt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.dt-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dt-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.dt-cost {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(226, 232, 240, 0.12);
+  border: 1px solid rgba(226, 232, 240, 0.24);
+  color: #f1f5f9;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dt-cost.insufficient {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fca5a5;
+}
+
+.dt-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-bottom: 7px;
+  line-height: 1.35;
+}
+
+.dt-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.dt-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.dt-lbl {
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.dt-val {
+  color: #e2e8f0;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dt-val.pos { color: #4ade80; }
+.dt-val.neg { color: #fca5a5; }
+.dt-val.store { color: #7dd3fc; }
+.dt-val.warn { color: #fde68a; }
+
+.dt-note {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+  font-size: 10.5px;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
 .dock-btn {
   display: flex;
   flex-direction: column;

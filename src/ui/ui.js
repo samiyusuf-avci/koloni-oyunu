@@ -80,6 +80,7 @@
       this._crewListSignature = '';
 
       this._bindDOM();
+      this._bindDockTooltips();
       this._bindCanvasInput();
       this._bindKeyboard();
       this._syncSpeedButtons();
@@ -265,6 +266,209 @@
       });
     }
 
+    _bindDockTooltips() {
+      const tip = document.getElementById('dock-tooltip');
+      if (!tip) return;
+      const buttons = document.querySelectorAll('#bottom-dock .dock-btn, #energy-submenu .dock-btn');
+      this._hoveredDockBtn = null;
+
+      buttons.forEach((btn) => {
+        btn.addEventListener('mouseenter', () => {
+          if (Date.now() - this._lastTouchTime < 600) return;
+          this._hoveredDockBtn = btn;
+          this._showDockTooltip(btn);
+        });
+        btn.addEventListener('mouseleave', () => {
+          if (this._hoveredDockBtn === btn) {
+            this._hoveredDockBtn = null;
+            this._hideDockTooltip();
+          }
+        });
+        btn.addEventListener('click', () => {
+          this._hideDockTooltip();
+        });
+      });
+
+      window.addEventListener('scroll', () => this._hideDockTooltip(), true);
+      window.addEventListener('resize', () => this._hideDockTooltip());
+    }
+
+    _hideDockTooltip() {
+      const tip = document.getElementById('dock-tooltip');
+      if (tip) tip.classList.add('hidden');
+    }
+
+    _buildDockTooltipHtml(btn) {
+      const { BUILDINGS, RESOURCES, TUNNEL, ROBOT_BASE } = MC.Config;
+      const s = this.sim.state;
+      const metal = s.resources.metal;
+      const buildType = btn.dataset.build;
+      const tool = btn.dataset.tool;
+
+      const fmtList = (obj, prefix = '', suffix = '') =>
+        Object.entries(obj || {})
+          .filter(([, v]) => v > 0)
+          .map(([k, v]) => {
+            const lbl = (RESOURCES[k] && RESOURCES[k].label) || k;
+            const valStr = Number.isInteger(v) ? String(v) : v.toFixed(v < 1 ? 2 : 1).replace(/0$/, '').replace(/\.$/, '');
+            return `${prefix}${valStr} ${lbl}${suffix}`;
+          })
+          .join(' · ');
+
+      if (buildType && BUILDINGS[buildType]) {
+        const bp = BUILDINGS[buildType];
+        const cost = this.sim.getBuildingCost(buildType);
+        const canAfford = metal >= cost;
+        const costSuffix = bp.category === 'dome' ? ' Metal + Tünel' : ' Metal';
+        const rows = [];
+
+        if (buildType === 'solar') {
+          rows.push({ lbl: 'Üretim', val: `Maks +${bp.maxPowerOut} Enerji/s`, cls: 'pos' });
+          rows.push({ lbl: 'Koşul', val: 'Gündüz (tozlanabilir)', cls: 'warn' });
+        } else if (buildType === 'wind') {
+          rows.push({ lbl: 'Üretim', val: `+${bp.basePowerOut} Enerji/s`, cls: 'pos' });
+          rows.push({ lbl: 'Fırtınada', val: `+${bp.stormPowerOut} Enerji/s`, cls: 'pos' });
+        } else if (buildType === 'incubator') {
+          const mins = Math.round(bp.incubationTime / 60);
+          rows.push({ lbl: 'Üretim', val: `1 Birey / ${mins} dk`, cls: 'pos' });
+          const inTxt = fmtList(bp.io.in, '', '/s');
+          if (inTxt) rows.push({ lbl: 'Tüketim', val: inTxt, cls: 'neg' });
+        } else {
+          const outTxt = fmtList(bp.io && bp.io.out, '+', '/s');
+          if (outTxt) rows.push({ lbl: 'Üretim', val: outTxt, cls: 'pos' });
+          const inObj = { ...(bp.io && bp.io.in ? bp.io.in : {}) };
+          if (!inObj.power && bp.basePowerUse) inObj.power = bp.basePowerUse;
+          const inTxt = fmtList(inObj, '', '/s');
+          if (inTxt) rows.push({ lbl: 'Tüketim', val: inTxt, cls: 'neg' });
+        }
+
+        if (bp.storage) {
+          const storeTxt = fmtList(bp.storage, '+');
+          if (storeTxt) rows.push({ lbl: 'Depolama', val: storeTxt, cls: 'store' });
+        }
+
+        const note = bp.specialistDesc ? `Görevli (0–${bp.maxSpecialists}): ${bp.specialistDesc}` : '';
+        return `
+          <div class="dt-head">
+            <div class="dt-title-wrap">
+              <span class="res-dot" style="background:${bp.accent}"></span>
+              <span class="dt-title">${bp.name}</span>
+            </div>
+            <span class="dt-cost ${canAfford ? '' : 'insufficient'}">${cost}${costSuffix}</span>
+          </div>
+          <div class="dt-sub">${bp.recipe || ''}</div>
+          <div class="dt-rows">
+            ${rows.map((r) => `<div class="dt-row"><span class="dt-lbl">${r.lbl}</span><span class="dt-val ${r.cls || ''}">${r.val}</span></div>`).join('')}
+          </div>
+          ${note ? `<div class="dt-note">${note}</div>` : ''}
+        `;
+      }
+
+      if (btn.id === 'btn-energy-menu') {
+        const pCost = this.sim.getBuildingCost('power');
+        const sCost = this.sim.getBuildingCost('solar');
+        const wCost = this.sim.getBuildingCost('wind');
+        return `
+          <div class="dt-head">
+            <div class="dt-title-wrap">
+              <span class="res-dot" style="background:#facc15"></span>
+              <span class="dt-title">Enerji Yapıları</span>
+            </div>
+          </div>
+          <div class="dt-sub">Üretim ve gece batarya depolama yapıları</div>
+          <div class="dt-rows">
+            <div class="dt-row"><span class="dt-lbl">Enerji Kubbesi</span><span class="dt-val store">${pCost} Metal · +3/s · +280 Depo</span></div>
+            <div class="dt-row"><span class="dt-lbl">Güneş Paneli</span><span class="dt-val pos">${sCost} Metal · +9.5/s (gündüz)</span></div>
+            <div class="dt-row"><span class="dt-lbl">Rüzgar Türbini</span><span class="dt-val pos">${wCost} Metal · +3.6–7.0/s</span></div>
+          </div>
+        `;
+      }
+
+      if (tool === 'tunnel') {
+        return `
+          <div class="dt-head">
+            <div class="dt-title-wrap"><span class="dt-title">Basınçlı Tünel</span></div>
+            <span class="dt-cost">${TUNNEL.MIN_METAL}+ Metal</span>
+          </div>
+          <div class="dt-sub">İki kubbe arasında enerji, basınç ve kaynak hattı kurar.</div>
+          <div class="dt-rows">
+            <div class="dt-row"><span class="dt-lbl">Maliyet</span><span class="dt-val">${TUNNEL.METAL_PER_100PX} Metal / 100m (en az ${TUNNEL.MIN_METAL})</span></div>
+            <div class="dt-row"><span class="dt-lbl">Maks. Uzunluk</span><span class="dt-val">${MC.Config.WORLD.MAX_TUNNEL_LENGTH}m</span></div>
+          </div>
+        `;
+      }
+
+      if (tool === 'demolish') {
+        return `
+          <div class="dt-head">
+            <div class="dt-title-wrap"><span class="dt-title">Yık / Sök</span></div>
+            <span class="dt-cost">%50 İade</span>
+          </div>
+          <div class="dt-sub">Kubbe, güneş paneli, türbin veya tünelleri kaldırır.</div>
+          <div class="dt-rows">
+            <div class="dt-row"><span class="dt-lbl">Geri İade</span><span class="dt-val pos">%50 Metal (bağlı tüneller dahil)</span></div>
+          </div>
+        `;
+      }
+
+      if (btn.id === 'btn-robots') {
+        const maxBots = ROBOT_BASE.maxRobots || 10;
+        const atMax = s.robots.length >= maxBots;
+        const botCost = this.sim.getRobotCost();
+        const canAfford = metal >= botCost;
+        return `
+          <div class="dt-head">
+            <div class="dt-title-wrap"><span class="dt-title">Robot Yönetimi</span></div>
+            <span class="dt-cost ${!atMax && !canAfford ? 'insufficient' : ''}">${atMax ? 'MAX' : `${botCost} Metal`}</span>
+          </div>
+          <div class="dt-sub">Yüzeyden Buz ve Ham Metal toplar, panelleri temizler ve sızıntıları onarır.</div>
+          <div class="dt-rows">
+            <div class="dt-row"><span class="dt-lbl">Aktif Robot</span><span class="dt-val store">${s.robots.length} / ${maxBots}</span></div>
+            <div class="dt-row"><span class="dt-lbl">Yeni Robot</span><span class="dt-val">${atMax ? 'Sınır Dolu' : `${botCost} Metal (Metal İşleme gerekli)`}</span></div>
+          </div>
+        `;
+      }
+
+      if (tool === 'select') {
+        return `
+          <div class="dt-head">
+            <div class="dt-title-wrap"><span class="dt-title">Seç ve İncele</span></div>
+          </div>
+          <div class="dt-sub">Kubbelerin üretim/tüketimini incele, görevli ata veya tünel valflerini aç/kapat.</div>
+          <div class="dt-note">İpucu: Merkez Üsse tıklayarak tüm koloni veri özetini açabilirsin.</div>
+        `;
+      }
+
+      return '';
+    }
+
+    _showDockTooltip(btn) {
+      const tip = document.getElementById('dock-tooltip');
+      if (!tip) return;
+      const energySub = document.getElementById('energy-submenu');
+      if (btn.id === 'btn-energy-menu' && energySub && !energySub.classList.contains('hidden')) {
+        this._hideDockTooltip();
+        return;
+      }
+      const html = this._buildDockTooltipHtml(btn);
+      if (!html) {
+        this._hideDockTooltip();
+        return;
+      }
+      tip.innerHTML = html;
+      tip.classList.remove('hidden');
+
+      const btnRect = btn.getBoundingClientRect();
+      const tipW = tip.offsetWidth || 240;
+      const tipH = tip.offsetHeight || 100;
+      const rawCenter = btnRect.left + btnRect.width / 2;
+      const clampedX = Math.max(tipW / 2 + 10, Math.min(window.innerWidth - tipW / 2 - 10, rawCenter));
+      const topY = Math.max(10, btnRect.top - tipH - 12);
+
+      tip.style.left = `${clampedX}px`;
+      tip.style.top = `${topY}px`;
+    }
+
     _isMobileLayout() {
       return window.innerWidth <= 768;
     }
@@ -350,6 +554,7 @@
         if (e.code === 'Escape') {
           this._closeTaskMenus();
           this._closeEnergySubmenu();
+          this._hideDockTooltip();
           this.setTool('select', null);
           this.uiState.selectedDomeId = null;
           document.getElementById('dome-card').classList.add('hidden');
@@ -800,6 +1005,9 @@
       }
       if (!$('crew-panel').classList.contains('hidden')) {
         this.renderCrewPanel();
+      }
+      if (this._hoveredDockBtn && !$('dock-tooltip').classList.contains('hidden')) {
+        this._showDockTooltip(this._hoveredDockBtn);
       }
 
       // Crisis / Survival Warning Banner

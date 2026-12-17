@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0f172a" />
   <title>MARS // Modüler Koloni Simülasyonu</title>
-  <link rel="stylesheet" href="style.css?v=14" />
+  <link rel="stylesheet" href="style.css?v=15" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -261,17 +261,20 @@
     <div id="cp-list" class="crew-list"></div>
   </aside>
 
+  <!-- RICH DOCK HOVER TOOLTIP -->
+  <div id="dock-tooltip" class="glass-panel dock-tooltip hidden" role="tooltip"></div>
+
   <!-- ENERGY SUBMENU (Opens upward above Enerji button) -->
   <div id="energy-submenu" class="glass-bar dock-submenu hidden">
-    <button class="dock-btn" data-tool="build" data-build="power" title="Enerji Kubbesi (Batarya & Dağıtım)">
+    <button class="dock-btn" data-tool="build" data-build="power" aria-label="Enerji Kubbesi">
       <span class="dock-ico" style="color:#facc15">⚡</span>
       <span class="dock-lbl">Kubbe</span>
     </button>
-    <button class="dock-btn" data-tool="build" data-build="solar" title="Güneş Paneli (Gündüz Elektrik)">
+    <button class="dock-btn" data-tool="build" data-build="solar" aria-label="Güneş Paneli">
       <span class="dock-ico" style="color:#fde047">▤</span>
       <span class="dock-lbl">Güneş</span>
     </button>
-    <button class="dock-btn" data-tool="build" data-build="wind" title="Rüzgar Türbini (Gece/Fırtına Elektrik)">
+    <button class="dock-btn" data-tool="build" data-build="wind" aria-label="Rüzgar Türbini">
       <span class="dock-ico" style="color:#cbd5e1">✳</span>
       <span class="dock-lbl">Türbin</span>
     </button>
@@ -279,45 +282,45 @@
 
   <!-- BOTTOM BUILD & MANAGEMENT DOCK -->
   <nav id="bottom-dock" class="glass-bar">
-    <button class="dock-btn active" data-tool="select" title="Seç ve İncele (Merkez Üsse tıkla: Tüm Veriler)">
+    <button class="dock-btn active" data-tool="select" aria-label="Seç ve İncele">
       <span class="dock-ico">◎</span>
       <span class="dock-lbl">Seç</span>
     </button>
-    <button class="dock-btn" data-tool="tunnel" title="İki Kubbe Arası Tünel Çek">
+    <button class="dock-btn" data-tool="tunnel" aria-label="Tünel Çek">
       <span class="dock-ico">═</span>
       <span class="dock-lbl">Tünel</span>
     </button>
-    <button class="dock-btn dock-btn-danger" data-tool="demolish" title="Yık / Sök (Kubbe, Güneş Paneli, Türbin, Tünel — %50 Metal iadesi)">
+    <button class="dock-btn dock-btn-danger" data-tool="demolish" aria-label="Yık / Sök">
       <span class="dock-ico">✕</span>
       <span class="dock-lbl">Yık</span>
     </button>
 
     <div class="hud-sep"></div>
 
-    <button class="dock-btn" id="btn-energy-menu" title="Enerji Yapıları (Kubbe, Güneş, Türbin)">
+    <button class="dock-btn" id="btn-energy-menu" aria-label="Enerji Yapıları">
       <span class="dock-ico" style="color:#facc15">⚡</span>
       <span class="dock-lbl">Enerji ▴</span>
     </button>
-    <button class="dock-btn" data-tool="build" data-build="water" title="Su Kubbesi (Buz → Temiz Su)">
+    <button class="dock-btn" data-tool="build" data-build="water" aria-label="Su Kubbesi">
       <span class="dock-ico" style="color:#38bdf8">💧</span>
       <span class="dock-lbl">Su</span>
     </button>
-    <button class="dock-btn" data-tool="build" data-build="farm" title="Tarım Kubbesi (Su → Gıda)">
+    <button class="dock-btn" data-tool="build" data-build="farm" aria-label="Tarım Kubbesi">
       <span class="dock-ico" style="color:#4ade80">❖</span>
       <span class="dock-lbl">Tarım</span>
     </button>
-    <button class="dock-btn" data-tool="build" data-build="fab" title="Metal İşleme (Ham Metal → Metal)">
+    <button class="dock-btn" data-tool="build" data-build="fab" aria-label="Metal İşleme">
       <span class="dock-ico" style="color:#fb923c">⬡</span>
       <span class="dock-lbl">Metal</span>
     </button>
-    <button class="dock-btn" data-tool="build" data-build="incubator" title="Kuluçka Kubbesi (Su + Gıda → Yeni Birey)">
+    <button class="dock-btn" data-tool="build" data-build="incubator" aria-label="Kuluçka Kubbesi">
       <span class="dock-ico" style="color:#c084fc">◉</span>
       <span class="dock-lbl">Kuluçka</span>
     </button>
 
     <div class="hud-sep"></div>
 
-    <button class="dock-btn" id="btn-robots" title="Robot Yönetimi & Yükseltme">
+    <button class="dock-btn" id="btn-robots" aria-label="Robot Yönetimi">
       <span class="dock-ico">◈</span>
       <span class="dock-lbl">Robotlar</span>
     </button>
@@ -395,7 +398,7 @@
   <script defer src="src/sim/state.js?v=11"></script>
   <script defer src="src/sim/simulation.js?v=14"></script>
   <script defer src="src/render/renderer.js?v=13"></script>
-  <script defer src="src/ui/ui.js?v=16"></script>
+  <script defer src="src/ui/ui.js?v=17"></script>
   <script defer src="src/main.js?v=12"></script>
 </body>
 </html>
